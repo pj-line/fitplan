@@ -1,0 +1,1514 @@
+'use strict';
+
+/* ==========================================================
+   FitPlan — mobile-first weight-loss planner
+   Vanilla JS + localStorage
+   ========================================================== */
+
+const STORE_KEY = 'fitplan.v2';
+const LEGACY_KEY = 'fitplan.v1';
+
+const ACTIVITY = [
+  { id: 'sed', label: 'นั่งทำงาน ไม่ค่อยขยับ', factor: 1.2 },
+  { id: 'light', label: 'ออกกำลังกายเบา 1–3 วัน/สัปดาห์', factor: 1.375 },
+  { id: 'mod', label: 'ออกกำลังกายปานกลาง 3–5 วัน/สัปดาห์', factor: 1.55 },
+  { id: 'high', label: 'ออกกำลังกายหนัก 6–7 วัน/สัปดาห์', factor: 1.725 },
+  { id: 'extra', label: 'หนักมาก / งานใช้แรง', factor: 1.9 },
+];
+
+const MEALS = [
+  { id: 'breakfast', label: 'เช้า', ratio: 0.25 },
+  { id: 'lunch', label: 'กลางวัน', ratio: 0.35 },
+  { id: 'dinner', label: 'เย็น', ratio: 0.3 },
+  { id: 'snack', label: 'ว่าง', ratio: 0.1 },
+];
+
+/* เมนูสุขภาพที่หาได้ใน 7-Eleven — ภาพจากเว็บไซต์ 7-Eleven / AllOnline
+   แคลอรี่ โปรตีน และราคาเป็นค่าประมาณต่อ 1 หน่วย */
+const RECS = {
+  breakfast: [
+    { name: 'โยเกิร์ตกรีกธรรมชาติ (เมจิ)', kcal: 90, protein: 9, price: 35, image: 'images/bf-yogurt-greek.jpg' },
+    { name: 'นมจืด 225 มล. (โฟร์โมสต์)', kcal: 130, protein: 7, price: 15, image: 'images/bf-milk-225.jpg' },
+    { name: 'ไข่ต้ม 2 ฟอง', kcal: 140, protein: 12, price: 20, image: 'images/bf-eggs.jpg' },
+    { name: 'ข้าวญี่ปุ่นผัดกระเทียม', kcal: 250, protein: 6, price: 25, image: 'images/bf-garlic-rice.jpg' },
+    { name: 'ไส้กรอกอกไก่', kcal: 90, protein: 12, price: 30, image: 'images/bf-chicken-sausage.jpg' },
+  ],
+  lunch: [
+    {
+      name: 'ข้าวไรซ์เบอร์รี่ อกไก่ย่างสมุนไพร + น้ำจิ้มซีฟู้ด',
+      kcal: 260,
+      protein: 22,
+      price: 49,
+      image: 'images/lunch-riceberry-chicken.jpg',
+    },
+    {
+      name: 'ข้าวหอมมะลิผสมไรซ์เบอร์รี่ยำอกไก่ย่าง',
+      kcal: 300,
+      protein: 20,
+      price: 49,
+      image: 'images/lunch-riceberry-yum.jpg',
+    },
+    { name: 'ข้าวผัดปลาสลิด', kcal: 380, protein: 18, price: 45, image: 'images/lunch-fried-fish.jpg' },
+    {
+      name: 'ข้าวหมูกระเทียมไข่ดาว (อีซี่โก)',
+      kcal: 450,
+      protein: 18,
+      price: 39,
+      image: 'images/lunch-garlic-pork.jpg',
+    },
+    { name: 'ข้าวปลาผัดพริกสด', kcal: 350, protein: 20, price: 45, image: 'images/lunch-fish-chili.jpg' },
+  ],
+  dinner: [
+    { name: 'ต้มข่าไก่', kcal: 180, protein: 14, price: 40, image: 'images/dinner-tomkha.jpg' },
+    { name: 'แกงเขียวหวานลูกชิ้นปลา', kcal: 220, protein: 15, price: 45, image: 'images/dinner-green-curry.jpg' },
+    { name: 'ปลาผัดขึ้นฉ่าย', kcal: 200, protein: 20, price: 45, image: 'images/dinner-fish-celery.jpg' },
+    { name: 'สุกี้ไก่ขลุกขลิก (อีซี่ช้อยส์)', kcal: 280, protein: 20, price: 55, image: 'images/dinner-suki.jpg' },
+    {
+      name: 'แกงเหลืองปลายอดมะพร้าว',
+      kcal: 250,
+      protein: 16,
+      price: 45,
+      image: 'images/dinner-yellow-curry.jpg',
+    },
+  ],
+  snack: [
+    { name: 'กล้วยไข่มะพร้าวอ่อน', kcal: 180, protein: 2, price: 25, image: 'images/snack-banana.jpg' },
+    { name: 'ขนมจีบไก่', kcal: 120, protein: 6, price: 19, image: 'images/snack-dumpling.jpg' },
+    { name: 'แฮมอกไก่', kcal: 60, protein: 10, price: 30, image: 'images/snack-ham.jpg' },
+    { name: 'โยเกิร์ตกรีก 0% (ดัชชี่)', kcal: 80, protein: 8, price: 35, image: 'images/snack-greek-0.jpg' },
+  ],
+};
+
+const CARDIO_PRESETS = [
+  { name: 'เดินเร็ว', met: 4.3 },
+  { name: 'วิ่ง 8 กม./ชม.', met: 8.3 },
+  { name: 'วิ่ง 10 กม./ชม.', met: 9.8 },
+  { name: 'ปั่นจักรยาน', met: 6.8 },
+  { name: 'ว่ายน้ำ', met: 7.0 },
+  { name: 'กระโดดเชือก', met: 11.0 },
+  { name: 'แอโรบิก / เต้น', met: 7.3 },
+  { name: 'HIIT', met: 8.0 },
+  { name: 'ยกน้ำหนัก', met: 5.0 },
+  { name: 'โยคะ', met: 2.5 },
+  { name: 'ฟุตบอล', met: 7.0 },
+  { name: 'แบดมินตัน', met: 5.5 },
+];
+
+const CARDIO_CHIPS = [
+  { name: 'เดินเร็ว', minutes: 30 },
+  { name: 'วิ่ง 8 กม./ชม.', minutes: 30 },
+  { name: 'ปั่นจักรยาน', minutes: 40 },
+  { name: 'ว่ายน้ำ', minutes: 30 },
+];
+
+const TABS = ['today', 'food', 'cardio', 'plan', 'profile'];
+
+/* ตรวจว่าบราวเซอร์อนุญาตให้จำข้อมูลหรือไม่ (file:// บางเครื่องอาจปิดไว้) */
+const storage = (() => {
+  try {
+    const probe = '__fitplan_probe__';
+    window.localStorage.setItem(probe, '1');
+    window.localStorage.removeItem(probe);
+    return window.localStorage;
+  } catch (err) {
+    console.warn('เบราว์เซอร์นี้ไม่ให้ใช้ localStorage', err);
+    return null;
+  }
+})();
+
+/* ---------------- utils ---------------- */
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const num = (v) => {
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : 0;
+};
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+const sum = (arr, key) => arr.reduce((s, x) => s + (Number(x[key]) || 0), 0);
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const esc = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad2 = (n) => String(n).padStart(2, '0');
+
+function uid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+}
+function toISO(d) {
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+function fromISO(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+function todayISO() {
+  return toISO(new Date());
+}
+function addDays(iso, delta) {
+  const d = fromISO(iso);
+  d.setDate(d.getDate() + delta);
+  return toISO(d);
+}
+function shortDate(iso) {
+  return fromISO(iso).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+}
+function longDate(iso) {
+  return fromISO(iso).toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+function weekdayShort(iso) {
+  return fromISO(iso).toLocaleDateString('th-TH', { weekday: 'short' });
+}
+function mealById(id) {
+  return MEALS.find((m) => m.id === id) || MEALS[0];
+}
+function mealForNow() {
+  const h = new Date().getHours();
+  if (h < 11) return 'breakfast';
+  if (h < 15) return 'lunch';
+  if (h < 17) return 'snack';
+  if (h < 21) return 'dinner';
+  return 'snack';
+}
+function initials(name) {
+  const s = String(name || '').trim();
+  return s ? s.charAt(0).toUpperCase() : '?';
+}
+
+/* ---------------- state ---------------- */
+function freshState() {
+  return {
+    profile: {
+      name: '',
+      sex: 'female',
+      age: 30,
+      height: 165,
+      weight: 70,
+      activity: 'light',
+      goalWeight: 62,
+      weeks: 16,
+      startWeight: 70,
+      createdAt: 0,
+    },
+    logs: {},
+    ui: { onboarded: false, lastTab: 'today', lastDate: '' },
+  };
+}
+
+function sanitizeLogs(logs) {
+  const out = {};
+  if (!logs || typeof logs !== 'object') return out;
+  for (const [date, log] of Object.entries(logs)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !log || typeof log !== 'object') continue;
+    const food = (Array.isArray(log.food) ? log.food : [])
+      .filter((f) => f && typeof f.name === 'string' && f.name.trim())
+      .map((f, idx) => ({
+        id: String(f.id || uid()),
+        name: String(f.name).slice(0, 60),
+        kcal: clamp(Math.round(Number(f.kcal) || 0), 1, 5000),
+        protein: clamp(Math.round(Number(f.protein) || 0), 0, 300),
+        meal: MEALS.some((m) => m.id === f.meal) ? f.meal : MEALS[idx]?.id || 'snack',
+      }));
+    const cardio = (Array.isArray(log.cardio) ? log.cardio : [])
+      .filter((c) => c && typeof c.name === 'string' && c.name.trim())
+      .map((c) => ({
+        id: String(c.id || uid()),
+        name: String(c.name).slice(0, 60),
+        met: clamp(Number(c.met) || 5, 1, 20),
+        minutes: clamp(Math.round(Number(c.minutes) || 0), 1, 300),
+        kcal: clamp(Math.round(Number(c.kcal) || 0), 1, 3000),
+      }));
+    const entry = { food, cardio };
+    const w = Number(log.weight);
+    if (w > 0) entry.weight = clamp(w, 20, 400);
+    if (food.length || cardio.length || entry.weight) out[date] = entry;
+  }
+  return out;
+}
+
+function normalizeProfile(raw, fallbackWeight) {
+  const p = raw || {};
+  const weight = clamp(Number(p.weight) || fallbackWeight || 70, 20, 400);
+  return {
+    name: String(p.name || 'คุณ').trim().slice(0, 20) || 'คุณ',
+    sex: p.sex === 'male' ? 'male' : 'female',
+    age: clamp(Math.round(Number(p.age) || 30), 10, 100),
+    height: clamp(Number(p.height) || 165, 100, 250),
+    weight,
+    activity: ACTIVITY.some((a) => a.id === p.activity) ? p.activity : 'light',
+    goalWeight: clamp(Number(p.goalWeight) || 62, 20, 400),
+    weeks: clamp(Math.round(Number(p.weeks) || 16), 1, 104),
+    startWeight: clamp(Number(p.startWeight) || weight, 20, 400),
+    createdAt: Number(p.createdAt) || Date.now(),
+  };
+}
+
+function migrateLegacy(raw) {
+  return {
+    profile: normalizeProfile(raw && raw.profile),
+    logs: sanitizeLogs(raw && raw.logs),
+    ui: { onboarded: true, lastTab: 'today', lastDate: todayISO() },
+  };
+}
+
+function loadState() {
+  if (!storage) return freshState();
+
+  try {
+    const raw = storage.getItem(STORE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.profile) {
+        return {
+          profile: { ...freshState().profile, ...parsed.profile },
+          logs: parsed.logs && typeof parsed.logs === 'object' ? parsed.logs : {},
+          ui: { ...freshState().ui, ...(parsed.ui || {}) },
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('อ่านข้อมูลไม่สำเร็จ', err);
+  }
+
+  try {
+    const legacy = storage.getItem(LEGACY_KEY);
+    if (legacy) {
+      const migrated = migrateLegacy(JSON.parse(legacy));
+      storage.setItem(STORE_KEY, JSON.stringify(migrated));
+      return migrated;
+    }
+  } catch (err) {
+    console.warn('ย้ายข้อมูลเดิมไม่สำเร็จ', err);
+  }
+
+  return freshState();
+}
+
+function saveState() {
+  if (!storage) return;
+  try {
+    storage.setItem(STORE_KEY, JSON.stringify(state));
+  } catch (err) {
+    console.warn('บันทึกข้อมูลไม่สำเร็จ', err);
+  }
+}
+
+function normalizeImported(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.profile || typeof raw.profile !== 'object') return null;
+  if (!(Number(raw.profile.weight) > 0) || !(Number(raw.profile.height) > 0)) return null;
+  return {
+    profile: normalizeProfile(raw.profile),
+    logs: sanitizeLogs(raw.logs),
+    ui: { onboarded: true, lastTab: 'today', lastDate: todayISO() },
+  };
+}
+
+let state = loadState();
+let currentTab = TABS.includes(state.ui.lastTab) ? state.ui.lastTab : 'today';
+let selectedDate = todayISO();
+let selectedMeal = mealForNow();
+let toastTimer = null;
+
+function readLog(date) {
+  const l = state.logs[date];
+  if (!l) return { food: [], cardio: [], weight: null };
+  const food = (Array.isArray(l.food) ? l.food : []).map((f, idx) => ({
+    ...f,
+    meal: MEALS.some((m) => m.id === f.meal) ? f.meal : MEALS[idx]?.id || 'snack',
+  }));
+  const cardio = Array.isArray(l.cardio) ? l.cardio : [];
+  return { food, cardio, weight: Number(l.weight) || null };
+}
+
+function ensureLog(date) {
+  if (!state.logs[date]) state.logs[date] = { food: [], cardio: [] };
+  const l = state.logs[date];
+  if (!Array.isArray(l.food)) l.food = [];
+  if (!Array.isArray(l.cardio)) l.cardio = [];
+  return l;
+}
+
+/* ---------------- calculations ---------------- */
+function calcBurn(met, minutes, weight) {
+  return Math.round(((met * 3.5 * weight) / 200) * minutes);
+}
+
+function bmiCategory(bmi) {
+  if (!bmi) return { label: '—', tone: 'muted' };
+  if (bmi < 18.5) return { label: 'น้ำหนักน้อย', tone: 'warn' };
+  if (bmi < 23) return { label: 'ปกติ', tone: 'ok' };
+  if (bmi < 25) return { label: 'น้ำหนักเกิน', tone: 'warn' };
+  if (bmi < 30) return { label: 'อ้วนระดับ 1', tone: 'bad' };
+  return { label: 'อ้วนระดับ 2', tone: 'bad' };
+}
+
+function calcPlan(p) {
+  if (!(p.weight > 0 && p.height > 0 && p.age > 0 && p.goalWeight > 0)) return { ok: false };
+
+  const bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'male' ? 5 : -161);
+  const activity = ACTIVITY.find((a) => a.id === p.activity) || ACTIVITY[1];
+  const tdee = bmr * activity.factor;
+  const bmi = p.weight / Math.pow(p.height / 100, 2);
+  const diff = p.weight - p.goalWeight;
+
+  let mode = 'maintain';
+  if (diff > 0.05) mode = 'lose';
+  else if (diff < -0.05) mode = 'gain';
+
+  let target = tdee;
+  let capped = false;
+  let floor = 0;
+  let weeklyChange = 0;
+  const weeks = p.weeks > 0 ? p.weeks : 0;
+
+  if (mode !== 'maintain' && weeks > 0) {
+    const perDay = (Math.abs(diff) * 7700) / (weeks * 7);
+    if (mode === 'lose') {
+      target = tdee - perDay;
+      floor = p.sex === 'male' ? 1500 : 1200;
+      if (target < floor) {
+        capped = true;
+        target = Math.min(floor, tdee);
+      }
+      weeklyChange = ((tdee - target) * 7) / 7700;
+    } else {
+      target = tdee + perDay;
+      weeklyChange = -((target - tdee) * 7) / 7700;
+    }
+  }
+
+  const perWeek = Math.abs(weeklyChange);
+  const absDiff = Math.abs(diff);
+
+  return {
+    ok: true,
+    bmr,
+    tdee,
+    bmi,
+    bmiCat: bmiCategory(bmi),
+    mode,
+    diff: absDiff,
+    target: Math.round(target),
+    weeklyChange,
+    perWeek,
+    weeksNeeded: perWeek > 0.0001 ? Math.max(1, Math.round(absDiff / perWeek)) : 0,
+    ratePct: p.weight > 0 ? (perWeek / p.weight) * 100 : 0,
+    capped,
+    floor,
+  };
+}
+
+function getPlan() {
+  return calcPlan(state.profile);
+}
+
+function dayTotals(date) {
+  const log = readLog(date);
+  const byMeal = {};
+  MEALS.forEach((m) => {
+    const items = log.food.filter((f) => f.meal === m.id);
+    byMeal[m.id] = { items, kcal: sum(items, 'kcal'), protein: sum(items, 'protein') };
+  });
+  const intake = sum(log.food, 'kcal');
+  const burned = sum(log.cardio, 'kcal');
+  return {
+    log,
+    intake,
+    protein: sum(log.food, 'protein'),
+    burned,
+    net: intake - burned,
+    byMeal,
+    cardioCount: log.cardio.length,
+  };
+}
+
+function lastWeight(date) {
+  const dates = Object.keys(state.logs)
+    .filter((d) => Number(state.logs[d] && state.logs[d].weight) > 0)
+    .sort();
+  let found = null;
+  for (const d of dates) {
+    if (d <= date) found = { date: d, weight: Number(state.logs[d].weight) };
+  }
+  return found;
+}
+
+function cardioName(met) {
+  const c = CARDIO_PRESETS.find((p) => p.met === met);
+  return c ? c.name : 'คาร์ดิโอ';
+}
+
+/* ---------------- toast ---------------- */
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+/* ---------------- render: shell ---------------- */
+function renderShell() {
+  const p = state.profile;
+  const initial = initials(p.name);
+  $('#side-avatar').textContent = initial;
+  $('#mobile-avatar').textContent = initial;
+  $('#side-name').textContent = p.name || 'คุณ';
+  $('#side-goal').textContent = 'เป้า ' + p.goalWeight.toFixed(1) + ' กก.';
+}
+
+/* ---------------- render: today ---------------- */
+function renderToday() {
+  const p = state.profile;
+  const plan = getPlan();
+  const day = dayTotals(todayISO());
+  const target = plan.ok ? plan.target : 0;
+  const budget = target + day.burned;
+  const remaining = budget - day.intake;
+  const over = plan.ok && remaining < 0;
+
+  const h = new Date().getHours();
+  const part = h < 12 ? 'เช้า' : h < 17 ? 'บ่าย' : h < 20 ? 'เย็น' : 'ค่ำ';
+  $('#greeting').textContent = p.name ? 'สวัสดีตอน' + part + ', ' + p.name : 'สวัสดีตอน' + part;
+  $('#today-date').textContent = longDate(todayISO());
+  $('#today-goal-pill').textContent = 'เป้า ' + p.goalWeight.toFixed(1) + ' กก.';
+
+  $('#fig-in').textContent = fmt(day.intake);
+  $('#fig-out').textContent = fmt(day.burned);
+  $('#fig-net').textContent = fmt(day.net);
+
+  const pct = plan.ok && budget > 0 ? clamp((day.intake / budget) * 100, 0, 100) : 0;
+  const ring = $('#ring');
+  ring.style.background = `conic-gradient(from -90deg, ${over ? '#e0602e' : '#16a34a'} ${pct.toFixed(
+    1
+  )}%, #e9f0ea 0)`;
+  ring.classList.toggle('over', over);
+  $('#ring-label').textContent = over ? 'เกินเป้า' : 'เหลือวันนี้';
+  $('#ring-num').textContent = plan.ok ? fmt(Math.abs(remaining)) : '—';
+
+  const bar = $('#today-bar');
+  bar.style.width = pct.toFixed(1) + '%';
+  bar.parentElement.classList.toggle('over', over);
+
+  $('#today-note').textContent = !plan.ok
+    ? 'กรอกข้อมูลในโปรไฟล์ให้ครบเพื่อคำนวณเป้าหมาย'
+    : remaining >= 0
+    ? 'กินได้อีก ' + fmt(remaining) + ' kcal · เป้า ' + fmt(target) + ' + เผา ' + fmt(day.burned)
+    : 'เกินเป้าไป ' + fmt(-remaining) + ' kcal จากที่กินและเผาไป';
+
+  $('#today-meal-target').textContent = plan.ok ? 'เป้า ' + fmt(target) + ' kcal/วัน' : 'เป้า —';
+
+  $('#meal-summary').innerHTML = MEALS.map((m) => {
+    const kcal = day.byMeal[m.id].kcal;
+    return `<button class="meal-row" type="button" data-go="food" data-go-meal="${m.id}">
+      <span class="meal-name">${m.label}</span>
+      <span class="meal-kcal${kcal ? '' : ' zero'}">${kcal ? fmt(kcal) + ' kcal' : 'ยังไม่บันทึก'}</span>
+      <span class="chev" aria-hidden="true">›</span>
+    </button>`;
+  }).join('');
+
+  const weightInput = $('#today-weight');
+  if (document.activeElement !== weightInput) {
+    weightInput.value = day.log.weight ? day.log.weight.toFixed(1) : '';
+    weightInput.placeholder = p.weight > 0 ? p.weight.toFixed(1) : 'กก.';
+  }
+
+  const lw = lastWeight(todayISO());
+  $('#weight-pill').textContent = (lw ? lw.weight : p.weight).toFixed(1) + ' กก.';
+  $('#weight-latest').textContent = lw
+    ? 'ล่าสุด ' + lw.weight.toFixed(1) + ' กก. · ' + shortDate(lw.date)
+    : 'ยังไม่มีบันทึกน้ำหนัก';
+
+  const start = p.startWeight || p.weight;
+  const cur = p.weight;
+  const goal = p.goalWeight;
+  let goalPct = 0;
+  let goalText = '';
+  if (start > goal + 0.05) {
+    const total = start - goal;
+    const lost = clamp(start - cur, 0, total);
+    goalPct = (lost / total) * 100;
+    goalText =
+      lost >= total - 0.01
+        ? 'ถึงเป้าหมายแล้ว 🎉'
+        : 'ลดไปแล้ว ' + lost.toFixed(1) + ' กก. · เหลืออีก ' + (total - lost).toFixed(1) + ' กก.';
+    if (cur > start) goalText = 'น้ำหนักเพิ่มขึ้น ' + (cur - start).toFixed(1) + ' กก. จากจุดเริ่มต้น';
+  } else if (goal > start + 0.05) {
+    goalText = 'เป้าหมาย: เพิ่มน้ำหนักเป็น ' + goal.toFixed(1) + ' กก.';
+  } else {
+    goalText = 'เป้าหมาย: รักษาน้ำหนักให้คงที่';
+  }
+  $('#goal-bar').style.width = goalPct.toFixed(1) + '%';
+  $('#goal-text').textContent = goalText;
+}
+
+/* ---------------- render: food ---------------- */
+function renderFood() {
+  const day = dayTotals(selectedDate);
+  const plan = getPlan();
+  const target = plan.ok ? plan.target : 0;
+  const budget = target + day.burned;
+  const remaining = budget - day.intake;
+  const over = plan.ok && remaining < 0;
+  const proteinGoal = plan.ok ? Math.round(state.profile.weight * 1.6) : 0;
+
+  $('#food-total').textContent = fmt(day.intake);
+  $('#food-left-label').textContent = over ? 'เกิน' : 'เหลือ';
+  $('#food-left').textContent = plan.ok ? fmt(Math.abs(remaining)) : '—';
+  $('#food-protein').textContent = fmt(day.protein);
+  $('#food-protein-goal').textContent = proteinGoal ? fmt(proteinGoal) : '—';
+
+  const bar = $('#food-bar');
+  bar.style.width = (plan.ok && budget > 0 ? clamp((day.intake / budget) * 100, 0, 100) : 0).toFixed(1) + '%';
+  bar.parentElement.classList.toggle('over', over);
+
+  $('#meal-tabs').innerHTML = MEALS.map((m) => {
+    const kcal = day.byMeal[m.id].kcal;
+    const active = m.id === selectedMeal;
+    return `<button class="meal-tab${active ? ' active' : ''}" type="button" role="tab" aria-selected="${active}" data-tab-meal="${
+      m.id
+    }"><span>${m.label}</span><small>${kcal ? fmt(kcal) : '—'}</small></button>`;
+  }).join('');
+
+  const meal = mealById(selectedMeal);
+  $('#rec-meal-label').textContent = meal.label;
+  $('#rec-list').innerHTML = (RECS[selectedMeal] || [])
+    .map(
+      (r, i) => `<article class="rec-card">
+        <div class="rec-thumb">
+          <img src="${esc(r.image)}" alt="${esc(r.name)}" width="164" height="164" decoding="async" />
+        </div>
+        <div class="rec-name">${esc(r.name)}</div>
+        <div class="rec-meta">${fmt(r.kcal)} kcal · P ${r.protein} ก.</div>
+        <div class="rec-foot">
+          <span class="rec-price">~${r.price} ฿</span>
+          <button class="rec-add" type="button" data-add-rec="${i}" data-meal="${selectedMeal}" aria-label="เพิ่ม ${esc(
+        r.name
+      )}">+</button>
+        </div>
+      </article>`
+    )
+    .join('');
+
+  const mealItems = day.byMeal[selectedMeal].items;
+  $('#meal-log-title').textContent = 'มื้อ' + meal.label + 'ที่กิน';
+  $('#meal-log-total').textContent = fmt(day.byMeal[selectedMeal].kcal) + ' kcal';
+  $('#food-list').innerHTML = mealItems.length
+    ? mealItems
+        .map(
+          (f) => `<li class="log-item">
+            <div class="log-main">
+              <div class="name">${esc(f.name)}</div>
+              ${f.protein ? `<div class="sub">โปรตีน ${fmt(f.protein)} ก.</div>` : ''}
+            </div>
+            <span class="log-kcal">${fmt(f.kcal)}</span>
+            <button class="del-btn" type="button" data-del="food" data-id="${esc(
+              f.id
+            )}" aria-label="ลบ ${esc(f.name)}">✕</button>
+          </li>`
+        )
+        .join('')
+    : '<li class="empty">ยังไม่มีรายการในมื้อนี้ — เลือกเมนูแนะนำด้านบนได้เลย</li>';
+}
+
+/* ---------------- render: cardio ---------------- */
+function updateCardioPreview() {
+  const met = num($('#cardio-type').value);
+  const minutes = num($('#cardio-min').value);
+  const weight = state.profile.weight;
+  if (!(met > 0 && minutes > 0) || !(weight > 0)) {
+    $('#cardio-preview').textContent = 'เลือกกิจกรรมและระยะเวลาเพื่อดูแคลอรี่';
+    return;
+  }
+  $('#cardio-preview').innerHTML =
+    'เผาผลาญประมาณ <strong>' +
+    fmt(calcBurn(met, minutes, weight)) +
+    ' kcal</strong> · ' +
+    esc(cardioName(met)) +
+    ' ' +
+    Math.round(minutes) +
+    ' นาที';
+}
+
+function renderCardio() {
+  const day = dayTotals(selectedDate);
+  $('#cardio-total').textContent = fmt(day.burned);
+  $('#cardio-count').textContent = day.cardioCount + ' กิจกรรม';
+
+  $('#cardio-list').innerHTML = day.log.cardio.length
+    ? day.log.cardio
+        .map(
+          (c) => `<li class="log-item">
+            <div class="log-main">
+              <div class="name">${esc(c.name)}</div>
+              <div class="sub">${Math.round(c.minutes)} นาที · MET ${c.met}</div>
+            </div>
+            <span class="log-kcal burn">${fmt(c.kcal)}</span>
+            <button class="del-btn" type="button" data-del="cardio" data-id="${esc(
+              c.id
+            )}" aria-label="ลบ ${esc(c.name)}">✕</button>
+          </li>`
+        )
+        .join('')
+    : '<li class="empty">ยังไม่มีคาร์ดิโอสำหรับวันนี้</li>';
+
+  updateCardioPreview();
+}
+
+/* ---------------- render: date bars ---------------- */
+function renderDateBars() {
+  const today = todayISO();
+  $$('.date-input').forEach((el) => {
+    el.value = selectedDate;
+    el.max = today;
+  });
+  $$('[data-day="1"]').forEach((el) => {
+    el.disabled = selectedDate >= today;
+  });
+  $$('[data-today]').forEach((el) => {
+    el.hidden = selectedDate === today;
+  });
+}
+
+/* ---------------- render: plan ---------------- */
+function renderPlan() {
+  const plan = getPlan();
+  const p = state.profile;
+  const box = $('#plan-summary');
+  const bmi = $('#plan-bmi');
+
+  if (!plan.ok) {
+    bmi.textContent = 'BMI —';
+    bmi.className = 'pill muted';
+    box.innerHTML =
+      '<p class="muted small">กรอกข้อมูลในโปรไฟล์ให้ครบเพื่อดูแผนของคุณ</p>' +
+      '<button class="btn primary block mt" type="button" data-nav="profile">ไปที่โปรไฟล์</button>';
+    return;
+  }
+
+  bmi.textContent = 'BMI ' + plan.bmi.toFixed(1) + ' · ' + plan.bmiCat.label;
+  bmi.className = 'pill ' + (plan.bmiCat.tone === 'ok' ? '' : plan.bmiCat.tone);
+
+  const verb = plan.mode === 'lose' ? 'ลด' : plan.mode === 'gain' ? 'เพิ่ม' : 'คง';
+  const rate = plan.perWeek;
+
+  let html = `<div class="plan-grid">
+    <div class="stat"><span>แคลอรี่/วัน</span><strong>${fmt(plan.target)}</strong><small>kcal</small></div>
+    <div class="stat"><span>${verb}/สัปดาห์</span><strong>${rate.toFixed(2)}</strong><small>กก.</small></div>
+    <div class="stat"><span>ถึงเป้า</span><strong>${plan.mode === 'maintain' ? '—' : '~' + plan.weeksNeeded}</strong><small>สัปดาห์</small></div>
+  </div>`;
+
+  html += `<div class="kv"><span>BMR / TDEE</span><strong>${fmt(plan.bmr)} / ${fmt(plan.tdee)} kcal</strong></div>`;
+  html += `<div class="kv"><span>งบที่ต้อง${plan.mode === 'gain' ? 'เพิ่ม' : 'ลด'}</span><strong>${fmt(
+    Math.abs(plan.tdee - plan.target)
+  )} kcal/วัน</strong></div>`;
+  html += `<div class="kv"><span>น้ำหนัก</span><strong>${p.weight.toFixed(1)} → ${p.goalWeight.toFixed(
+    1
+  )} กก. (${p.weeks} สัปดาห์)</strong></div>`;
+
+  if (plan.mode !== 'maintain') {
+    html += `<div class="meal-plan">${MEALS.map(
+      (m) =>
+        `<div><span>${m.label}</span><strong>${fmt(plan.target * m.ratio)}</strong></div>`
+    ).join('')}</div>`;
+  }
+
+  if (plan.capped) {
+    html += `<div class="notice">เป้าแคลอรี่ถูกจำกัดขั้นต่ำที่ ${fmt(
+      plan.floor
+    )} kcal/วัน — ลองเพิ่มระยะเวลาหรือปรับน้ำหนักเป้าหมายให้พอดีขึ้น</div>`;
+  }
+  if (plan.mode === 'lose' && plan.ratePct > 1) {
+    html += `<div class="notice red">ลดเร็วเกิน 1% ของน้ำหนักตัว/สัปดาห์ (${plan.ratePct.toFixed(
+      1
+    )}%) — อาจสูญเสียกล้ามเนื้อ ควรเพิ่มระยะเวลาหรือลดความต่างของเป้าหมาย</div>`;
+  }
+  if (plan.bmi < 18.5 && plan.mode === 'lose') {
+    html += '<div class="notice red">BMI ต่ำกว่าเกณฑ์อยู่แล้ว การลดน้ำหนักต่ออาจไม่ปลอดภัย</div>';
+  }
+  if (plan.mode === 'lose' && plan.ratePct <= 0.75 && !plan.capped) {
+    html += '<div class="notice green">อัตรานี้อยู่ในเกณฑ์ที่ดี ค่อย ๆ ลดอย่างต่อเนื่องจะรักษากล้ามเนื้อได้ดี</div>';
+  }
+
+  html += '<button class="btn ghost block mt" type="button" data-nav="profile">ปรับเป้าหมาย</button>';
+  box.innerHTML = html;
+
+  renderCharts();
+}
+
+/* ---------------- charts ---------------- */
+function niceStep(raw) {
+  if (!(raw > 0)) return 1;
+  const exp = Math.floor(Math.log10(raw));
+  const base = Math.pow(10, exp);
+  const f = raw / base;
+  let nice;
+  if (f <= 1) nice = 1;
+  else if (f <= 2) nice = 2;
+  else if (f <= 5) nice = 5;
+  else nice = 10;
+  return nice * base;
+}
+
+function chartWidth(el, fallback) {
+  const w = el.clientWidth || el.parentElement?.clientWidth || 0;
+  return Math.max(280, Math.round(w || fallback));
+}
+
+function renderWeightChart() {
+  if (currentTab !== 'plan') return;
+  const el = $('#weight-chart');
+  if (!el) return;
+  const pill = $('#weight-pill');
+  const today = todayISO();
+
+  let pts = Object.keys(state.logs)
+    .filter((d) => Number(state.logs[d] && state.logs[d].weight) > 0)
+    .sort()
+    .map((d) => ({ date: d, w: Number(state.logs[d].weight) }));
+
+  if (pts.every((p) => p.date !== today) && state.profile.weight > 0) {
+    pts.push({ date: today, w: state.profile.weight });
+    pts.sort((a, b) => a.date.localeCompare(b.date));
+  }
+  pts = pts.slice(-40);
+
+  if (!pts.length) {
+    pill.textContent = '—';
+    el.innerHTML = '<div class="empty">ยังไม่มีข้อมูลน้ำหนัก</div>';
+    return;
+  }
+
+  const last = pts[pts.length - 1];
+  pill.textContent = last.w.toFixed(1) + ' กก.';
+
+  const W = chartWidth(el, 340);
+  const H = 230;
+  const pad = { l: 42, r: 14, t: 16, b: 30 };
+  const plan = getPlan();
+  const goalW = state.profile.goalWeight;
+
+  const times = pts.map((p) => fromISO(p.date).getTime());
+  const tMin = Math.min(...times);
+  const tMax = Math.max(...times);
+  const xs = (t) =>
+    tMax === tMin
+      ? pad.l + (W - pad.l - pad.r) / 2
+      : pad.l + ((t - tMin) / (tMax - tMin)) * (W - pad.l - pad.r);
+
+  const values = pts.map((p) => p.w);
+  if (plan.ok) values.push(goalW);
+  let lo = Math.min(...values);
+  let hi = Math.max(...values);
+  if (hi - lo < 1) {
+    lo -= 0.5;
+    hi += 0.5;
+  }
+  const step = niceStep((hi - lo) / 4);
+  lo = Math.floor(lo / step) * step;
+  hi = Math.ceil(hi / step) * step;
+  const ys = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b);
+
+  let grid = '';
+  for (let v = lo; v <= hi + step * 0.001; v += step) {
+    const y = ys(v);
+    grid += `<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W - pad.r}" y2="${y.toFixed(
+      1
+    )}" class="grid-line"/>`;
+    grid += `<text x="${pad.l - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" class="axis-text">${
+      step < 1 ? v.toFixed(1) : fmt(v)
+    }</text>`;
+  }
+
+  const coords = pts.map((p) => [xs(fromISO(p.date).getTime()), ys(p.w)]);
+  const line = coords.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1)).join(' ');
+  const area =
+    line +
+    ` L ${coords[coords.length - 1][0].toFixed(1)} ${ys(lo).toFixed(1)}` +
+    ` L ${coords[0][0].toFixed(1)} ${ys(lo).toFixed(1)} Z`;
+
+  let goalLine = '';
+  if (plan.ok) {
+    const gy = ys(goalW);
+    goalLine =
+      `<line x1="${pad.l}" y1="${gy.toFixed(1)}" x2="${W - pad.r}" y2="${gy.toFixed(
+        1
+      )}" class="goal-line"/>` +
+      `<text x="${W - pad.r}" y="${(gy - 6).toFixed(1)}" text-anchor="end" class="goal-text">เป้า ${goalW.toFixed(
+        1
+      )}</text>`;
+  }
+
+  const dots = pts
+    .map(
+      (p, i) =>
+        `<circle cx="${coords[i][0].toFixed(1)}" cy="${coords[i][1].toFixed(
+          1
+        )}" r="3.4" class="dot"><title>${esc(shortDate(p.date))}: ${p.w.toFixed(1)} กก.</title></circle>`
+    )
+    .join('');
+
+  const first = pts[0].date;
+  const lastDate = pts[pts.length - 1].date;
+  let xLabels = '';
+  if (first === lastDate) {
+    xLabels = `<text x="${W / 2}" y="${H - 8}" text-anchor="middle" class="axis-text">${esc(
+      shortDate(first)
+    )}</text>`;
+  } else {
+    xLabels =
+      `<text x="${pad.l}" y="${H - 8}" text-anchor="start" class="axis-text">${esc(
+        shortDate(first)
+      )}</text>` +
+      `<text x="${W - pad.r}" y="${H - 8}" text-anchor="end" class="axis-text">${esc(
+        shortDate(lastDate)
+      )}</text>`;
+  }
+
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="กราฟแนวโน้มน้ำหนัก">
+    <defs>
+      <linearGradient id="warea" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="rgba(22,163,74,.28)"/>
+        <stop offset="100%" stop-color="rgba(22,163,74,0)"/>
+      </linearGradient>
+    </defs>
+    ${grid}
+    <path d="${area}" fill="url(#warea)" stroke="none"/>
+    ${goalLine}
+    <path d="${line}" class="line-path"/>
+    ${dots}
+    ${xLabels}
+  </svg>`;
+}
+
+function renderWeekChart() {
+  if (currentTab !== 'plan') return;
+  const el = $('#week-chart');
+  if (!el) return;
+  const pill = $('#week-pill');
+  const plan = getPlan();
+  const today = todayISO();
+  const days = [];
+
+  for (let i = 6; i >= 0; i--) {
+    const d = addDays(today, -i);
+    const log = readLog(d);
+    const intake = sum(log.food, 'kcal');
+    const burned = sum(log.cardio, 'kcal');
+    days.push({
+      date: d,
+      intake,
+      burned,
+      net: intake - burned,
+      has: log.food.length + log.cardio.length > 0,
+    });
+  }
+
+  const tracked = days.filter((d) => d.has);
+  const target = plan.ok ? plan.target : 0;
+
+  if (!tracked.length) {
+    pill.textContent = plan.ok ? 'เป้า ' + fmt(target) + ' kcal' : '—';
+    el.innerHTML = '<div class="empty">ยังไม่มีรายการอาหารหรือคาร์ดิโอใน 7 วันล่าสุด</div>';
+    return;
+  }
+
+  pill.textContent =
+    'เฉลี่ย ' + fmt(tracked.reduce((s, d) => s + Math.max(0, d.net), 0) / tracked.length) + ' kcal/วัน';
+  pill.className = 'pill muted';
+
+  const W = chartWidth(el, 340);
+  const H = 230;
+  const pad = { l: 40, r: 12, t: 22, b: 30 };
+  const maxRaw = Math.max(target, ...days.map((d) => Math.max(0, d.net)), 1);
+  const step = niceStep(maxRaw / 4);
+  const maxScale = Math.ceil(maxRaw / step) * step;
+  const ys = (v) => pad.t + (1 - v / maxScale) * (H - pad.t - pad.b);
+
+  let grid = '';
+  for (let v = 0; v <= maxScale + 1e-6; v += step) {
+    const y = ys(v);
+    grid += `<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W - pad.r}" y2="${y.toFixed(
+      1
+    )}" class="grid-line"/>`;
+    grid += `<text x="${pad.l - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" class="axis-text">${fmt(
+      v
+    )}</text>`;
+  }
+
+  const innerW = W - pad.l - pad.r;
+  const band = innerW / 7;
+
+  const bars = days
+    .map((d, i) => {
+      const cx = pad.l + band * i + band / 2;
+      const bw = Math.min(26, band * 0.54);
+      const isToday = d.date === today;
+      const net = Math.max(0, d.net);
+      const showBar = d.has && net > 0;
+      const y = ys(net);
+      const h = Math.max(0, ys(0) - y);
+      const over = target > 0 && net > target;
+      const labelY = showBar ? y - 6 : ys(0) - 6;
+      const valueText = d.has
+        ? `<text x="${cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" class="axis-text${
+            showBar ? ' strong' : ''
+          }">${fmt(net)}</text>`
+        : '';
+      const rect = showBar
+        ? `<rect x="${(cx - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(
+            1
+          )}" height="${h.toFixed(1)}" rx="5" class="bar-rect${over ? ' over' : ''}${
+            isToday ? ' today' : ''
+          }"><title>${esc(shortDate(d.date))}: สุทธิ ${fmt(net)} kcal (กิน ${fmt(
+            d.intake
+          )} / เผา ${fmt(d.burned)})</title></rect>`
+        : '';
+
+      return (
+        rect +
+        valueText +
+        `<text x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle" class="axis-text${
+          isToday ? ' today-label' : ''
+        }">${esc(weekdayShort(d.date))}</text>`
+      );
+    })
+    .join('');
+
+  const targetLine =
+    target > 0
+      ? `<line x1="${pad.l}" y1="${ys(target).toFixed(1)}" x2="${W - pad.r}" y2="${ys(target).toFixed(
+          1
+        )}" class="goal-line"/>` +
+        `<text x="${W - pad.r}" y="${(ys(target) - 5).toFixed(
+          1
+        )}" text-anchor="end" class="goal-text">เป้า ${fmt(target)}</text>`
+      : '';
+
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="กราฟสุทธิแคลอรี่ 7 วัน">
+    ${grid}
+    ${bars}
+    ${targetLine}
+  </svg>`;
+}
+
+function renderCharts() {
+  if (currentTab !== 'plan') return;
+  renderWeightChart();
+  renderWeekChart();
+}
+
+/* ---------------- render: profile ---------------- */
+function renderProfileHead() {
+  const p = state.profile;
+  const plan = getPlan();
+  const initial = initials(p.name);
+
+  $('#profile-avatar').textContent = initial;
+  $('#profile-name').textContent = p.name || 'โปรไฟล์ของฉัน';
+  $('#profile-sub').textContent =
+    p.weight.toFixed(1) + ' กก. · เป้า ' + p.goalWeight.toFixed(1) + ' กก. · ' + p.weeks + ' สัปดาห์';
+  $('#profile-bmi').textContent = plan.ok ? 'BMI ' + plan.bmi.toFixed(1) : 'BMI —';
+  $('#profile-bmi').className = 'pill ' + (plan.ok ? (plan.bmiCat.tone === 'ok' ? '' : plan.bmiCat.tone) : 'muted');
+
+  $('#profile-stats').innerHTML = plan.ok
+    ? `<div class="stat"><span>BMR</span><strong>${fmt(plan.bmr)}</strong><small>kcal/วัน</small></div>
+       <div class="stat"><span>TDEE</span><strong>${fmt(plan.tdee)}</strong><small>kcal/วัน</small></div>
+       <div class="stat"><span>เป้าหมาย</span><strong>${fmt(plan.target)}</strong><small>kcal/วัน</small></div>`
+    : '';
+}
+
+function fillProfileForm() {
+  const p = state.profile;
+  $('#pf-name').value = p.name;
+  $('#pf-sex').value = p.sex;
+  $('#pf-age').value = p.age;
+  $('#pf-height').value = p.height;
+  $('#pf-weight').value = p.weight;
+  $('#pf-activity').value = p.activity;
+  $('#pf-goal').value = p.goalWeight;
+  $('#pf-weeks').value = p.weeks;
+}
+
+/* ---------------- render all ---------------- */
+function renderAll() {
+  renderShell();
+  renderToday();
+  renderFood();
+  renderCardio();
+  renderProfileHead();
+  renderDateBars();
+  if (currentTab === 'plan') renderPlan();
+}
+
+/* ---------------- navigation ---------------- */
+function showPage(tab, opts = {}) {
+  if (!TABS.includes(tab)) tab = 'today';
+  currentTab = tab;
+  $$('.page').forEach((p) => {
+    p.hidden = p.dataset.page !== tab;
+  });
+  $$('.nav-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.nav === tab);
+  });
+  renderAll();
+  if (tab === 'profile') fillProfileForm();
+  if (!opts.silent) window.scrollTo({ top: 0, behavior: 'auto' });
+  state.ui.lastTab = tab;
+  saveState();
+}
+
+/* ---------------- actions ---------------- */
+function setDate(iso) {
+  const today = todayISO();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) iso = today;
+  if (iso > today) iso = today;
+  selectedDate = iso;
+  renderDateBars();
+  renderFood();
+  renderCardio();
+}
+
+function addFood(name, kcal, protein, meal) {
+  const mealId = MEALS.some((m) => m.id === meal) ? meal : selectedMeal;
+  if (!name) return toast('ใส่ชื่ออาหารก่อนนะ');
+  if (!(kcal > 0)) return toast('ใส่แคลอรี่มากกว่า 0');
+  const log = ensureLog(selectedDate);
+  log.food.unshift({
+    id: uid(),
+    name: String(name).slice(0, 60),
+    kcal: clamp(Math.round(kcal), 1, 5000),
+    protein: clamp(Math.round(protein || 0), 0, 300),
+    meal: mealId,
+  });
+  saveState();
+  renderAll();
+  toast('เพิ่ม "' + String(name).slice(0, 40) + '" แล้ว');
+}
+
+function addCardio(name, met, minutes) {
+  const weight = state.profile.weight;
+  if (!(weight > 0)) return toast('กรอกน้ำหนักในโปรไฟล์ก่อนนะ');
+  const mins = clamp(Math.round(minutes), 1, 300);
+  const kcal = calcBurn(met, mins, weight);
+  const log = ensureLog(selectedDate);
+  log.cardio.unshift({ id: uid(), name: String(name).slice(0, 60), met, minutes: mins, kcal });
+  saveState();
+  renderAll();
+  toast('เพิ่ม ' + name + ' ' + mins + ' นาที · เผา ' + fmt(kcal) + ' kcal');
+}
+
+function saveTodayWeight() {
+  const input = $('#today-weight');
+  const v = num(input.value);
+  if (!(v >= 20 && v <= 400)) return toast('กรอกน้ำหนัก 20–400 กก.');
+  const w = Math.round(v * 10) / 10;
+  ensureLog(todayISO()).weight = w;
+  state.profile.weight = w;
+  saveState();
+  renderAll();
+  fillProfileForm();
+  toast('บันทึกน้ำหนัก ' + w.toFixed(1) + ' กก. แล้ว');
+}
+
+function validateProfileData(d) {
+  if (!(d.age >= 10 && d.age <= 100)) return 'อายุต้องอยู่ระหว่าง 10–100 ปี';
+  if (!(d.height >= 100 && d.height <= 250)) return 'ส่วนสูงต้องอยู่ระหว่าง 100–250 ซม.';
+  if (!(d.weight >= 20 && d.weight <= 400)) return 'น้ำหนักต้องอยู่ระหว่าง 20–400 กก.';
+  if (!(d.goalWeight >= 20 && d.goalWeight <= 400)) return 'น้ำหนักเป้าหมายต้องอยู่ระหว่าง 20–400 กก.';
+  if (!(d.weeks >= 1 && d.weeks <= 104)) return 'ระยะเวลาต้องอยู่ระหว่าง 1–104 สัปดาห์';
+  return '';
+}
+
+function saveProfileFromForm() {
+  const d = {
+    name: $('#pf-name').value.trim().slice(0, 20),
+    sex: $('#pf-sex').value === 'male' ? 'male' : 'female',
+    age: Math.round(num($('#pf-age').value)),
+    height: num($('#pf-height').value),
+    weight: num($('#pf-weight').value),
+    activity: ACTIVITY.some((a) => a.id === $('#pf-activity').value) ? $('#pf-activity').value : 'light',
+    goalWeight: num($('#pf-goal').value),
+    weeks: Math.round(num($('#pf-weeks').value)),
+  };
+  const err = validateProfileData(d);
+  if (err) return toast(err);
+  state.profile = { ...state.profile, ...d, name: d.name || 'คุณ' };
+  saveState();
+  renderAll();
+  fillProfileForm();
+  toast('บันทึกโปรไฟล์แล้ว');
+}
+
+function exportData() {
+  try {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'fitplan-' + todayISO() + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast('ส่งออกข้อมูลแล้ว');
+  } catch (err) {
+    console.warn(err);
+    toast('ส่งออกข้อมูลไม่สำเร็จ');
+  }
+}
+
+/* ---------------- onboarding ---------------- */
+let obStep = 1;
+
+function obError(msg) {
+  const el = $('#ob-error');
+  el.textContent = msg;
+  el.hidden = false;
+}
+
+function showObStep(n) {
+  obStep = clamp(n, 1, 3);
+  $$('.onboard-card .step').forEach((s) => {
+    s.hidden = Number(s.dataset.step) !== obStep;
+  });
+  $$('.steps i').forEach((d) => {
+    d.classList.toggle('active', Number(d.dataset.dot) <= obStep);
+  });
+  $('#ob-back').hidden = obStep === 1;
+  $('#ob-next').hidden = obStep === 3;
+  $('#ob-finish').hidden = obStep !== 3;
+  $('#ob-error').hidden = true;
+  if (obStep === 3) updateObPreview();
+  const card = $('.onboard-card');
+  if (card && $('#onboarding').scrollTop > 0) $('#onboarding').scrollTo({ top: 0 });
+}
+
+function obProfile() {
+  const weight = num($('#ob-weight').value);
+  return {
+    name: $('#ob-name').value.trim().slice(0, 20) || 'คุณ',
+    sex: $('#ob-sex').value === 'male' ? 'male' : 'female',
+    age: Math.round(num($('#ob-age').value)),
+    height: num($('#ob-height').value),
+    weight,
+    activity: $('#ob-activity').value,
+    goalWeight: num($('#ob-goal').value),
+    weeks: Math.round(num($('#ob-weeks').value)),
+    startWeight: weight,
+    createdAt: Date.now(),
+  };
+}
+
+function validateObStep(step) {
+  if (step === 1) {
+    if (!$('#ob-name').value.trim()) return 'ใส่ชื่อเล่นก่อนนะ';
+    const age = num($('#ob-age').value);
+    if (!(age >= 10 && age <= 100)) return 'อายุต้องอยู่ระหว่าง 10–100 ปี';
+  }
+  if (step === 2) {
+    const height = num($('#ob-height').value);
+    const weight = num($('#ob-weight').value);
+    if (!(height >= 100 && height <= 250)) return 'ส่วนสูงต้องอยู่ระหว่าง 100–250 ซม.';
+    if (!(weight >= 20 && weight <= 400)) return 'น้ำหนักต้องอยู่ระหว่าง 20–400 กก.';
+  }
+  if (step === 3) {
+    const goal = num($('#ob-goal').value);
+    const weeks = num($('#ob-weeks').value);
+    if (!(goal >= 20 && goal <= 400)) return 'น้ำหนักเป้าหมายต้องอยู่ระหว่าง 20–400 กก.';
+    if (!(weeks >= 1 && weeks <= 104)) return 'ระยะเวลาต้องอยู่ระหว่าง 1–104 สัปดาห์';
+  }
+  return '';
+}
+
+function prefillGoal() {
+  const weight = num($('#ob-weight').value);
+  if (!$('#ob-goal').value && weight > 0) {
+    $('#ob-goal').value = String(Math.max(20, Math.round((weight - 5) * 10) / 10));
+  }
+  if (!$('#ob-weeks').value) $('#ob-weeks').value = '16';
+}
+
+function updateObPreview() {
+  const box = $('#ob-preview');
+  const plan = calcPlan(obProfile());
+  if (!plan.ok) {
+    box.innerHTML = '<p class="muted xsmall" style="margin:0">กรอกข้อมูลให้ครบเพื่อดูแผนที่แนะนำ</p>';
+    return;
+  }
+
+  let html = `<div class="kv"><span>เป้าหมายการกิน</span><strong>${fmt(plan.target)} kcal/วัน</strong></div>`;
+  html += `<div class="kv"><span>อัตรา${plan.mode === 'gain' ? 'เพิ่ม' : 'ลด'}</span><strong>${plan.perWeek.toFixed(
+    2
+  )} กก./สัปดาห์</strong></div>`;
+  html += `<div class="kv"><span>BMR / TDEE</span><strong>${fmt(plan.bmr)} / ${fmt(plan.tdee)}</strong></div>`;
+
+  if (plan.capped) {
+    html += `<div class="notice">เป้าแคลอรี่ถูกจำกัดขั้นต่ำที่ ${fmt(plan.floor)} kcal/วัน</div>`;
+  }
+  if (plan.mode === 'lose' && plan.ratePct > 1) {
+    html += '<div class="notice red">อัตรานี้เร็วเกินไป — ลองเพิ่มระยะเวลา</div>';
+  }
+  box.innerHTML = html;
+}
+
+function nextObStep() {
+  const err = validateObStep(obStep);
+  if (err) return obError(err);
+  if (obStep === 2) prefillGoal();
+  showObStep(obStep + 1);
+}
+
+function finishOnboarding() {
+  for (let s = 1; s <= 3; s++) {
+    const err = validateObStep(s);
+    if (err) {
+      showObStep(s);
+      return obError(err);
+    }
+  }
+  const profile = obProfile();
+  state = {
+    profile,
+    logs: {},
+    ui: { onboarded: true, lastTab: 'today', lastDate: todayISO() },
+  };
+  selectedDate = todayISO();
+  selectedMeal = mealForNow();
+  currentTab = 'today';
+  saveState();
+  $('#onboarding').hidden = true;
+  $('#app').hidden = false;
+  fillProfileForm();
+  showPage('today', { silent: true });
+  toast('ยินดีต้อนรับ ' + profile.name);
+}
+
+function openOnboarding() {
+  $('#app').hidden = true;
+  $('#onboarding').hidden = false;
+  $('#ob-error').hidden = true;
+  showObStep(1);
+}
+
+function resetAll() {
+  if (!confirm('ลบโปรไฟล์และข้อมูลทั้งหมด แล้วเริ่มสร้างโปรไฟล์ใหม่?')) return;
+  try {
+    if (storage) {
+      storage.removeItem(STORE_KEY);
+      storage.removeItem(LEGACY_KEY);
+    }
+  } catch (err) {
+    console.warn(err);
+  }
+  state = freshState();
+  selectedDate = todayISO();
+  selectedMeal = mealForNow();
+  currentTab = 'today';
+  $('#onboard-form').reset();
+  $('#ob-activity').value = 'light';
+  openOnboarding();
+  toast('ลบข้อมูลแล้ว');
+}
+
+/* ---------------- events ---------------- */
+function fillSelects() {
+  const options = ACTIVITY.map((a) => `<option value="${a.id}">${esc(a.label)}</option>`).join('');
+  $('#ob-activity').innerHTML = options;
+  $('#pf-activity').innerHTML = options;
+  $('#ob-activity').value = 'light';
+
+  $('#cardio-type').innerHTML = CARDIO_PRESETS.map(
+    (c) => `<option value="${c.met}" data-name="${esc(c.name)}">${esc(c.name)} · MET ${c.met}</option>`
+  ).join('');
+
+  $('#cardio-chips').innerHTML = CARDIO_CHIPS.map((c) => {
+    const preset = CARDIO_PRESETS.find((p) => p.name === c.name);
+    return `<button class="chip" type="button" data-name="${esc(c.name)}" data-met="${
+      preset ? preset.met : 5
+    }" data-minutes="${c.minutes}">${esc(c.name)} · ${c.minutes} นาที</button>`;
+  }).join('');
+}
+
+function bindEvents() {
+  /* navigation + generic actions */
+  document.addEventListener('click', (e) => {
+    const nav = e.target.closest('[data-nav]');
+    if (nav) {
+      showPage(nav.dataset.nav);
+      return;
+    }
+
+    const go = e.target.closest('[data-go]');
+    if (go) {
+      if (go.dataset.goMeal) selectedMeal = go.dataset.goMeal;
+      showPage(go.dataset.go);
+      return;
+    }
+
+    const mealTab = e.target.closest('[data-tab-meal]');
+    if (mealTab) {
+      selectedMeal = mealTab.dataset.tabMeal;
+      renderFood();
+      return;
+    }
+
+    const rec = e.target.closest('[data-add-rec]');
+    if (rec) {
+      const meal = rec.dataset.meal;
+      const item = (RECS[meal] || [])[Number(rec.dataset.addRec)];
+      if (item) addFood(item.name, item.kcal, item.protein, meal);
+      return;
+    }
+
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      const log = ensureLog(selectedDate);
+      const arr = del.dataset.del === 'food' ? log.food : log.cardio;
+      const idx = arr.findIndex((x) => x.id === del.dataset.id);
+      if (idx > -1) {
+        const removed = arr.splice(idx, 1)[0];
+        saveState();
+        renderAll();
+        toast('ลบ "' + (removed ? removed.name : 'รายการ') + '" แล้ว');
+      }
+      return;
+    }
+
+    const day = e.target.closest('[data-day]');
+    if (day) {
+      setDate(addDays(selectedDate, Number(day.dataset.day)));
+      return;
+    }
+
+    if (e.target.closest('[data-today]')) {
+      setDate(todayISO());
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    if (e.target.classList.contains('date-input')) setDate(e.target.value);
+  });
+
+  /* food */
+  $('#food-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    addFood(
+      $('#food-name').value.trim(),
+      num($('#food-kcal').value),
+      num($('#food-protein-input').value),
+      selectedMeal
+    );
+    e.target.reset();
+    $('#food-name').focus();
+  });
+
+  /* cardio */
+  $('#cardio-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const sel = $('#cardio-type');
+    const opt = sel.selectedOptions[0];
+    const minutes = clamp(Math.round(num($('#cardio-min').value)), 1, 300);
+    $('#cardio-min').value = minutes;
+    addCardio((opt && opt.dataset.name) || cardioName(num(sel.value)), num(sel.value), minutes);
+  });
+  $('#cardio-type').addEventListener('change', updateCardioPreview);
+  $('#cardio-min').addEventListener('input', updateCardioPreview);
+  $('#cardio-chips').addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    addCardio(chip.dataset.name, Number(chip.dataset.met), Number(chip.dataset.minutes));
+  });
+
+  /* weight */
+  $('#save-weight').addEventListener('click', saveTodayWeight);
+  $('#today-weight').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveTodayWeight();
+    }
+  });
+
+  /* profile */
+  $('#profile-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveProfileFromForm();
+  });
+
+  /* import / export / reset */
+  $('#btn-export').addEventListener('click', exportData);
+  $('#btn-import').addEventListener('click', () => $('#import-file').click());
+  $('#ob-import').addEventListener('click', () => $('#import-file').click());
+  $('#import-file').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const imported = normalizeImported(JSON.parse(await file.text()));
+      if (!imported) return toast('ไฟล์ไม่ถูกต้องหรือข้อมูลไม่ครบ');
+      if (!confirm('แทนที่โปรไฟล์และข้อมูลปัจจุบันด้วยข้อมูลจากไฟล์นี้?')) return;
+      state = imported;
+      saveState();
+      selectedDate = todayISO();
+      selectedMeal = mealForNow();
+      currentTab = 'today';
+      $('#onboarding').hidden = true;
+      $('#app').hidden = false;
+      fillProfileForm();
+      showPage('today', { silent: true });
+      toast('นำเข้าข้อมูลเรียบร้อย');
+    } catch (err) {
+      console.warn('นำเข้าข้อมูลไม่สำเร็จ', err);
+      toast('อ่านไฟล์ไม่สำเร็จ');
+    }
+  });
+  $('#btn-reset').addEventListener('click', resetAll);
+
+  /* onboarding */
+  $('#ob-next').addEventListener('click', nextObStep);
+  $('#ob-back').addEventListener('click', () => showObStep(obStep - 1));
+  $('#onboard-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (obStep < 3) return nextObStep();
+    finishOnboarding();
+  });
+  ['ob-goal', 'ob-weeks', 'ob-weight', 'ob-height', 'ob-age', 'ob-sex', 'ob-activity'].forEach((id) => {
+    $('#' + id).addEventListener('input', () => {
+      $('#ob-error').hidden = true;
+      if (obStep === 3) updateObPreview();
+    });
+    $('#' + id).addEventListener('change', () => {
+      $('#ob-error').hidden = true;
+      if (obStep === 3) updateObPreview();
+    });
+  });
+
+  /* responsive charts */
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (currentTab === 'plan') renderCharts();
+    }, 160);
+  });
+}
+
+/* ---------------- boot ---------------- */
+function boot() {
+  fillSelects();
+  bindEvents();
+
+  if (!storage) $('#storage-note').hidden = false;
+
+  if (state.ui.onboarded && state.profile.name) {
+    $('#app').hidden = false;
+    $('#onboarding').hidden = true;
+    selectedDate = todayISO();
+    selectedMeal = mealForNow();
+    showPage(currentTab, { silent: true });
+    if (currentTab === 'profile') fillProfileForm();
+  } else {
+    openOnboarding();
+  }
+}
+
+boot();

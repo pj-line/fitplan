@@ -1,0 +1,9 @@
+# ข้อมูลส่วนตัว / ไฟล์ทดสอบในเครื่อง
+fitplan-backup.json
+*.local.json
+
+# ระบบ
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini

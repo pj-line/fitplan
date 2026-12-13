@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#16a34a" />
+<title>FitPlan — วางแผนลดน้ำหนัก</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A5%97%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<!-- ================= APP ================= -->
+<div class="app" id="app" hidden>
+
+  <!-- sidebar (desktop) -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6"/></svg>
+      </span>
+      <span class="brand-text"><strong>FitPlan</strong><small>วางแผนลดน้ำหนัก</small></span>
+    </div>
+
+    <nav class="side-nav" aria-label="เมนูหลัก">
+      <button class="nav-btn" type="button" data-nav="today">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        <span>วันนี้</span>
+      </button>
+      <button class="nav-btn" type="button" data-nav="food">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18a9 9 0 0 1-18 0Z"/><path d="M7 7c0-1.5 1-2 1-3.5M12 7c0-1.5 1-2 1-3.5M17 7c0-1.5 1-2 1-3.5"/></svg>
+        <span>อาหาร</span>
+      </button>
+      <button class="nav-btn" type="button" data-nav="cardio">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l8.8 8.8 8.8-8.8a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+        <span>คาร์ดิโอ</span>
+      </button>
+      <button class="nav-btn" type="button" data-nav="plan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/></svg>
+        <span>แผน</span>
+      </button>
+      <button class="nav-btn" type="button" data-nav="profile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        <span>โปรไฟล์</span>
+      </button>
+    </nav>
+
+    <button class="side-profile" type="button" data-nav="profile">
+      <span class="avatar" id="side-avatar">?</span>
+      <span class="side-profile-text">
+        <strong id="side-name">คุณ</strong>
+        <small id="side-goal">เป้าหมาย —</small>
+      </span>
+    </button>
+  </aside>
+
+  <div class="main-wrap">
+    <!-- mobile top bar -->
+    <header class="mobile-head">
+      <div class="brand small-brand">
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6"/></svg>
+        </span>
+        <strong>FitPlan</strong>
+      </div>
+      <button class="avatar avatar-btn" id="mobile-avatar" type="button" data-nav="profile" aria-label="เปิดโปรไฟล์">?</button>
+    </header>
+
+    <main class="main">
+
+      <div class="storage-note" id="storage-note" hidden>
+        <strong>บันทึกอัตโนมัติไม่ทำงาน</strong> — เบราว์เซอร์นี้ปิดการเก็บข้อมูลไว้ ลองเปิดด้วย Chrome หรือ Edge อีกครั้ง
+      </div>
+
+      <!-- ===== TODAY ===== -->
+      <section class="page" data-page="today">
+        <div class="page-head">
+          <div>
+            <h2 id="greeting">สวัสดีตอนเช้า</h2>
+            <p id="today-date">—</p>
+          </div>
+          <span class="pill" id="today-goal-pill">เป้า —</span>
+        </div>
+
+        <section class="card hero">
+          <div class="hero-top">
+            <div class="ring" id="ring">
+              <div class="ring-inner">
+                <span id="ring-label">เหลือวันนี้</span>
+                <strong id="ring-num">—</strong>
+                <small>kcal</small>
+              </div>
+            </div>
+            <div class="hero-stats">
+              <div class="stat"><span>กินเข้า</span><strong id="fig-in">0</strong><small>kcal</small></div>
+              <div class="stat"><span>คาร์ดิโอ</span><strong id="fig-out">0</strong><small>kcal</small></div>
+              <div class="stat"><span>สุทธิ</span><strong id="fig-net">0</strong><small>kcal</small></div>
+            </div>
+          </div>
+          <div class="bar"><i id="today-bar"></i></div>
+          <p class="hero-note" id="today-note">—</p>
+          <div class="quick-actions">
+            <button class="btn primary" type="button" data-go="food">+ บันทึกอาหาร</button>
+            <button class="btn soft" type="button" data-go="cardio">+ คาร์ดิโอ</button>
+          </div>
+        </section>
+
+        <div class="grid-2">
+          <section class="card">
+            <div class="card-head">
+              <h3>มื้อวันนี้</h3>
+              <span class="muted xsmall" id="today-meal-target">เป้า —</span>
+            </div>
+            <div class="meal-summary" id="meal-summary"></div>
+            <button class="btn ghost block" type="button" data-go="food">ดูเมนูแนะนำ</button>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <h3>น้ำหนัก</h3>
+              <span class="pill" id="weight-pill">—</span>
+            </div>
+            <div class="weight-row">
+              <input id="today-weight" type="number" inputmode="decimal" step="0.1" min="20" max="400" placeholder="กก." aria-label="น้ำหนักวันนี้" />
+              <button class="btn primary" id="save-weight" type="button">บันทึก</button>
+            </div>
+            <p class="muted xsmall" id="weight-latest">—</p>
+            <div class="goal-progress">
+              <div class="bar thin"><i id="goal-bar"></i></div>
+              <p class="muted xsmall" id="goal-text">—</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== FOOD ===== -->
+      <section class="page" data-page="food" hidden>
+        <div class="page-head">
+          <div>
+            <h2>อาหาร</h2>
+            <p>เลือกมื้อ แล้วเพิ่มเมนูที่กิน</p>
+          </div>
+          <div class="datebar">
+            <button class="icon-btn" type="button" data-day="-1" aria-label="วันก่อนหน้า">‹</button>
+            <input class="date-input" type="date" aria-label="เลือกวันที่" />
+            <button class="icon-btn" type="button" data-day="1" aria-label="วันถัดไป">›</button>
+            <button class="btn ghost small" type="button" data-today>วันนี้</button>
+          </div>
+        </div>
+
+        <section class="card">
+          <div class="sum-grid">
+            <div class="sum"><span>กินแล้ว</span><strong id="food-total">0</strong><small>kcal</small></div>
+            <div class="sum"><span id="food-left-label">เหลือ</span><strong id="food-left">—</strong><small>kcal</small></div>
+            <div class="sum"><span>โปรตีน</span><strong id="food-protein">0</strong><small>/ <b id="food-protein-goal">—</b> ก.</small></div>
+          </div>
+          <div class="bar thin"><i id="food-bar"></i></div>
+        </section>
+
+        <div class="meal-tabs" id="meal-tabs" role="tablist" aria-label="เลือกมื้อ"></div>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>เมนูแนะนำ · <span id="rec-meal-label">เช้า</span></h3>
+            <span class="tag7">7-Eleven</span>
+          </div>
+          <div class="rec-scroll" id="rec-list"></div>
+          <p class="muted xsmall rec-note">ภาพและข้อมูลจากเว็บไซต์ 7-Eleven · แคลอรี่และราคาเป็นค่าประมาณ อาจแตกต่างตามสาขา</p>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3 id="meal-log-title">มื้อเช้าที่กิน</h3>
+            <span class="pill" id="meal-log-total">0 kcal</span>
+          </div>
+          <form class="add-form form-food" id="food-form">
+            <input id="food-name" placeholder="ชื่ออาหาร" maxlength="60" required />
+            <input id="food-kcal" type="number" inputmode="numeric" min="1" max="5000" placeholder="kcal" required />
+            <input id="food-protein-input" type="number" inputmode="numeric" min="0" max="300" placeholder="โปรตีน" />
+            <button class="btn primary" type="submit">เพิ่ม</button>
+          </form>
+          <ul class="log-list" id="food-list"></ul>
+        </section>
+      </section>
+
+      <!-- ===== CARDIO ===== -->
+      <section class="page" data-page="cardio" hidden>
+        <div class="page-head">
+          <div>
+            <h2>คาร์ดิโอ</h2>
+            <p>เลือกกิจกรรมและเวลา</p>
+          </div>
+          <div class="datebar">
+            <button class="icon-btn" type="button" data-day="-1" aria-label="วันก่อนหน้า">‹</button>
+            <input class="date-input" type="date" aria-label="เลือกวันที่" />
+            <button class="icon-btn" type="button" data-day="1" aria-label="วันถัดไป">›</button>
+            <button class="btn ghost small" type="button" data-today>วันนี้</button>
+          </div>
+        </div>
+
+        <section class="card">
+          <div class="burn-hero">
+            <div>
+              <span class="label">เผาวันนี้</span>
+              <strong id="cardio-total">0</strong><small>kcal</small>
+            </div>
+            <span class="pill muted" id="cardio-count">0 กิจกรรม</span>
+          </div>
+          <form class="add-form form-cardio" id="cardio-form">
+            <select id="cardio-type" aria-label="เลือกกิจกรรม"></select>
+            <input id="cardio-min" type="number" inputmode="numeric" min="1" max="300" value="30" aria-label="ระยะเวลา (นาที)" required />
+            <button class="btn primary" type="submit">เพิ่ม</button>
+          </form>
+          <p class="hint" id="cardio-preview">—</p>
+          <div class="chips" id="cardio-chips"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h3>รายการวันนี้</h3></div>
+          <ul class="log-list" id="cardio-list"></ul>
+        </section>
+      </section>
+
+      <!-- ===== PLAN ===== -->
+      <section class="page" data-page="plan" hidden>
+        <div class="page-head">
+          <div>
+            <h2>แผนของฉัน</h2>
+            <p>เป้าหมายและความคืบหน้า</p>
+          </div>
+          <span class="pill" id="plan-bmi">BMI —</span>
+        </div>
+
+        <section class="card" id="plan-summary"></section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>แนวโน้มน้ำหนัก</h3>
+            <span class="pill" id="weight-pill">—</span>
+          </div>
+          <div class="chart" id="weight-chart"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>สุทธิแคลอรี่ 7 วัน</h3>
+            <span class="pill muted" id="week-pill">—</span>
+          </div>
+          <div class="chart" id="week-chart"></div>
+        </section>
+      </section>
+
+      <!-- ===== PROFILE ===== -->
+      <section class="page" data-page="profile" hidden>
+        <div class="profile-head">
+          <div class="avatar xl" id="profile-avatar">?</div>
+          <div>
+            <h2 id="profile-name">—</h2>
+            <p id="profile-sub">—</p>
+          </div>
+        </div>
+
+        <div class="mini-stats" id="profile-stats"></div>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>ข้อมูลของฉัน</h3>
+            <span class="pill" id="profile-bmi">BMI —</span>
+          </div>
+          <form class="form-grid" id="profile-form">
+            <label class="span-2">ชื่อเล่น
+              <input id="pf-name" maxlength="20" autocomplete="nickname" />
+            </label>
+            <label>เพศ
+              <select id="pf-sex">
+                <option value="female">หญิง</option>
+                <option value="male">ชาย</option>
+              </select>
+            </label>
+            <label>อายุ (ปี)
+              <input id="pf-age" type="number" inputmode="numeric" min="10" max="100" />
+            </label>
+            <label>ส่วนสูง (ซม.)
+              <input id="pf-height" type="number" inputmode="decimal" min="100" max="250" step="0.5" />
+            </label>
+            <label>น้ำหนัก (กก.)
+              <input id="pf-weight" type="number" inputmode="decimal" min="20" max="400" step="0.1" />
+            </label>
+            <label class="span-2">ระดับกิจกรรม
+              <select id="pf-activity"></select>
+            </label>
+            <label>น้ำหนักเป้าหมาย (กก.)
+              <input id="pf-goal" type="number" inputmode="decimal" min="20" max="400" step="0.1" />
+            </label>
+            <label>ระยะเวลา (สัปดาห์)
+              <input id="pf-weeks" type="number" inputmode="numeric" min="1" max="104" />
+            </label>
+            <div class="span-2">
+              <button class="btn primary block" id="save-profile" type="submit">บันทึกโปรไฟล์</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card">
+          <h3>ข้อมูลในเครื่อง</h3>
+          <p class="muted xsmall">โปรไฟล์และการบันทึกทั้งหมดถูกจำไว้ในเบราว์เซอร์นี้ กลับมาใช้ครั้งต่อไปได้ทันที</p>
+          <div class="btn-row">
+            <button class="btn soft" id="btn-import" type="button">↑ นำเข้าข้อมูล</button>
+            <button class="btn soft" id="btn-export" type="button">↓ ส่งออกข้อมูล</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn danger-ghost block" id="btn-reset" type="button">ลบข้อมูลและสร้างโปรไฟล์ใหม่</button>
+          </div>
+        </section>
+
+        <p class="disclaimer">ตัวเลขทั้งหมดเป็นการประมาณการจากสูตร Mifflin-St Jeor และค่า MET เฉลี่ย · ไม่ใช่คำแนะนำทางการแพทย์</p>
+      </section>
+
+    </main>
+
+    <!-- bottom nav (mobile) -->
+    <nav class="bottom-nav" aria-label="เมนูมือถือ">
+      <button class="nav-btn" type="button" data-nav="today">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        <span>วันนี้</span>
+      </button>
+      <button class="nav-btn" type="button" data-nav="food">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18a9 9 0 0 1-18 0Z"/><path d="M7 7c0-1.5 1-2 1-3.5M12 7c0-1.5 1-2 1-3.5M17 7c0-1.5 1-2 1-3.5"/></svg>
+        <span>อาหาร</span>
+      </button>
+      <button class="nav-btn" type="button" data-nav="cardio">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l8.8 8.8 8.8-8.8a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+        <span>คาร์ดิโอ</span>
+      </button>
+      <button class="nav-btn" type="button" data-nav="plan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/></svg>
+        <span>แผน</span>
+      </button>
+      <button class="nav-btn" type="button" data-nav="profile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        <span>โปรไฟล์</span>
+      </button>
+    </nav>
+  </div>
+</div>
+
+<!-- ================= ONBOARDING ================= -->
+<div class="onboarding" id="onboarding" hidden>
+  <div class="onboard-card">
+
+    <div class="onboard-brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6"/></svg>
+      </span>
+      <div><strong>FitPlan</strong><span>สร้างโปรไฟล์เพื่อเริ่มวางแผน</span></div>
+    </div>
+
+    <div class="steps" aria-hidden="true">
+      <i data-dot="1" class="active"></i><i data-dot="2"></i><i data-dot="3"></i>
+    </div>
+
+    <form id="onboard-form" novalidate>
+      <div class="step" data-step="1">
+        <h2>เริ่มรู้จักคุณกันก่อน</h2>
+        <p>ชื่อและอายุใช้ปรับแผนให้เหมาะกับคุณ</p>
+        <label>ชื่อเล่น
+          <input id="ob-name" maxlength="20" placeholder="เช่น นัท" autocomplete="nickname" />
+        </label>
+        <label>เพศ
+          <select id="ob-sex">
+            <option value="female">หญิง</option>
+            <option value="male">ชาย</option>
+          </select>
+        </label>
+        <label>อายุ (ปี)
+          <input id="ob-age" type="number" inputmode="numeric" min="10" max="100" placeholder="30" />
+        </label>
+      </div>
+
+      <div class="step" data-step="2" hidden>
+        <h2>ข้อมูลร่างกาย</h2>
+        <p>ค่าที่กรอกจะถูกจำไว้ใช้ครั้งต่อไป</p>
+        <div class="two">
+          <label>ส่วนสูง (ซม.)
+            <input id="ob-height" type="number" inputmode="decimal" min="100" max="250" placeholder="165" />
+          </label>
+          <label>น้ำหนัก (กก.)
+            <input id="ob-weight" type="number" inputmode="decimal" min="20" max="400" step="0.1" placeholder="70" />
+          </label>
+        </div>
+        <label>ระดับกิจกรรมในแต่ละวัน
+          <select id="ob-activity"></select>
+        </label>
+      </div>
+
+      <div class="step" data-step="3" hidden>
+        <h2>เป้าหมายของคุณ</h2>
+        <p>ปรับได้ตลอดเวลาในหน้าโปรไฟล์</p>
+        <div class="two">
+          <label>น้ำหนักเป้าหมาย (กก.)
+            <input id="ob-goal" type="number" inputmode="decimal" min="20" max="400" step="0.1" placeholder="65" />
+          </label>
+          <label>ระยะเวลา (สัปดาห์)
+            <input id="ob-weeks" type="number" inputmode="numeric" min="1" max="104" placeholder="16" />
+          </label>
+        </div>
+        <div class="plan-preview" id="ob-preview"></div>
+      </div>
+
+      <p class="form-error" id="ob-error" hidden></p>
+
+      <div class="onboard-actions">
+        <button class="btn ghost" id="ob-back" type="button">ย้อนกลับ</button>
+        <button class="btn primary" id="ob-next" type="button">ถัดไป</button>
+        <button class="btn primary" id="ob-finish" type="submit" hidden>เริ่มใช้งาน</button>
+      </div>
+
+      <button class="link-btn" id="ob-import" type="button">มีไฟล์สำรองอยู่แล้ว? นำเข้าข้อมูลเดิม</button>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="import-file" accept="application/json,.json" hidden />
+<noscript><p style="text-align:center;padding:24px">เว็บนี้ต้องเปิดใช้งาน JavaScript</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>

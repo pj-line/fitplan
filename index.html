@@ -236,6 +236,13 @@
             <h3>GPS เดิน / วิ่ง</h3>
             <span class="pill muted" id="gps-status">ปิดอยู่</span>
           </div>
+          <label class="field">โหมดการนับ
+            <select id="gps-mode">
+              <option value="auto">อัตโนมัติ (ดูจากความเร็ว)</option>
+              <option value="walk">เดิน</option>
+              <option value="run">วิ่ง</option>
+            </select>
+          </label>
           <div class="gps-grid">
             <div class="gps-stat"><span>ระยะทาง</span><strong id="gps-dist">0.00</strong><small>กม.</small></div>
             <div class="gps-stat"><span>เวลา</span><strong id="gps-time">00:00</strong><small>นาที</small></div>
@@ -246,6 +253,7 @@
             <span id="gps-speed">0.0 กม./ชม.</span>
             <span class="muted xsmall" id="gps-accuracy">รอสัญญาณ GPS…</span>
           </div>
+          <div class="gps-map" id="gps-map" hidden></div>
           <div class="btn-row">
             <button class="btn primary" id="gps-start" type="button">เริ่มบันทึก</button>
             <button class="btn soft" id="gps-pause" type="button" hidden>หยุดชั่วคราว</button>
@@ -277,6 +285,10 @@
             <label>ทำงาน (วินาที)
               <input id="iv-work-sec" type="number" inputmode="numeric" min="0" max="59" value="0" />
             </label>
+            <div class="span-2 toggles">
+              <label class="toggle"><input type="checkbox" id="timer-voice" checked /> 🔊 พูดนับเซ็ต</label>
+              <label class="toggle"><input type="checkbox" id="timer-beep" checked /> 🔔 บี๊บ + สั่น</label>
+            </div>
           </div>
           <div class="timer-display" id="timer-display">
             <span id="timer-phase-label">พร้อมเริ่ม</span>
@@ -295,6 +307,16 @@
         <section class="card">
           <div class="card-head"><h3>รายการวันนี้</h3></div>
           <ul class="log-list" id="cardio-list"></ul>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>สถิติ 7 วัน</h3>
+            <span class="pill muted" id="weekly-pill">—</span>
+          </div>
+          <div class="gps-grid" id="weekly-stats"></div>
+          <div class="week-bars" id="weekly-bars"></div>
+          <p class="muted xsmall" id="weekly-note">ระยะทางนับจากการวัด GPS · จำนวนเซ็ตนับจากตัวจับเวลา</p>
         </section>
       </section>
 
@@ -509,6 +531,18 @@
 
       <button class="link-btn" id="ob-import" type="button">มีไฟล์สำรองอยู่แล้ว? นำเข้าข้อมูลเดิม</button>
     </form>
+  </div>
+</div>
+
+<div class="route-modal" id="route-modal" hidden>
+  <div class="route-card" role="dialog" aria-modal="true" aria-label="แผนที่เส้นทาง">
+    <div class="card-head">
+      <h3 id="route-title">เส้นทาง</h3>
+      <button class="icon-btn" type="button" id="route-close" aria-label="ปิด">✕</button>
+    </div>
+    <div id="route-map"></div>
+    <p class="muted xsmall" id="route-meta">—</p>
+    <a class="btn soft block" id="route-link" href="#" target="_blank" rel="noopener noreferrer">เปิดใน Google Maps</a>
   </div>
 </div>
 

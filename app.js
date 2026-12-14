@@ -220,6 +220,21 @@ function sanitizeLogs(logs) {
         };
         if (typeof c.detail === 'string' && c.detail.trim()) item.detail = c.detail.trim().slice(0, 80);
         if (Number(c.distance) > 0) item.distance = clamp(Number(c.distance), 0, 300);
+        if (Number(c.sets) > 0) item.sets = clamp(Math.round(Number(c.sets)), 1, 999);
+        if (Array.isArray(c.route)) {
+          const route = c.route
+            .filter(
+              (p) =>
+                Array.isArray(p) &&
+                Number.isFinite(Number(p[0])) &&
+                Number.isFinite(Number(p[1])) &&
+                Math.abs(Number(p[0])) <= 90 &&
+                Math.abs(Number(p[1])) <= 180
+            )
+            .slice(0, 200)
+            .map((p) => [Math.round(Number(p[0]) * 1e5) / 1e5, Math.round(Number(p[1]) * 1e5) / 1e5]);
+          if (route.length > 1) item.route = route;
+        }
         return item;
       });
     const entry = { food, cardio };
@@ -632,6 +647,9 @@ const gps = {
   acc: null,
   wakeLock: null,
   uiTimer: null,
+  mode: 'auto',
+  points: [], /* {lat,lng} สำหรับวาดเส้นทาง */
+  fixes: 0,
 };
 
 function haversine(a, b) {
@@ -649,6 +667,122 @@ function metForSpeed(kmh) {
   if (!(kmh > 0)) return 3.0;
   if (kmh < 6.5) return clamp(2.0 + 0.45 * kmh, 2.5, 6.2); /* เดิน */
   return clamp(0.95 * kmh + 0.9, 7.0, 14); /* วิ่ง */
+}
+
+function gpsMode() {
+  const el = $('#gps-mode');
+  const v = el ? el.value : 'auto';
+  return v === 'walk' || v === 'run' ? v : 'auto';
+}
+
+function metForMode(kmh, mode) {
+  if (mode === 'walk') return clamp(2.0 + 0.45 * Math.max(kmh, 2.5), 2.5, 6.3);
+  if (mode === 'run') return clamp(0.95 * Math.max(kmh, 6.5) + 0.9, 7.0, 14);
+  return metForSpeed(kmh);
+}
+
+function roundCoord(v) {
+  return Math.round(Number(v) * 1e5) / 1e5;
+}
+
+function simplifyRoute(points, max) {
+  if (!Array.isArray(points) || !points.length) return [];
+  let pts = points;
+  if (points.length > max) {
+    const step = (points.length - 1) / (max - 1);
+    pts = [];
+    for (let i = 0; i < max; i++) pts.push(points[Math.round(i * step)]);
+  }
+  return pts.map((p) => (Array.isArray(p) ? [roundCoord(p[0]), roundCoord(p[1])] : [roundCoord(p.lat), roundCoord(p.lng)]));
+}
+
+/* วาดเส้นทางแบบ SVG (ไม่ต้องโหลดแผนที่ออนไลน์) */
+function routeSvg(points, opts = {}) {
+  const w = opts.width || 320;
+  const h = opts.height || 170;
+  const pad = 16;
+  const pts = (points || []).map((p) => (Array.isArray(p) ? { lat: Number(p[0]), lng: Number(p[1]) } : p));
+  if (pts.length < 2) return '';
+
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const p of pts) {
+    minLat = Math.min(minLat, p.lat);
+    maxLat = Math.max(maxLat, p.lat);
+    minLng = Math.min(minLng, p.lng);
+    maxLng = Math.max(maxLng, p.lng);
+  }
+  const midLat = (minLat + maxLat) / 2;
+  const kx = Math.max(0.15, Math.cos((midLat * Math.PI) / 180));
+  let spanX = (maxLng - minLng) * kx;
+  let spanY = maxLat - minLat;
+  if (!(spanX > 0) && !(spanY > 0)) {
+    spanX = 0.0002;
+    spanY = 0.0002;
+  }
+  const usableW = w - pad * 2;
+  const usableH = h - pad * 2;
+  const scale = Math.min(usableW / (spanX || 1e-9), usableH / (spanY || 1e-9));
+  const ox = pad + (usableW - spanX * scale) / 2;
+  const oy = pad + (usableH - spanY * scale) / 2;
+  const xy = (p) => [
+    (ox + (p.lng - minLng) * kx * scale).toFixed(1),
+    (oy + (maxLat - p.lat) * scale).toFixed(1),
+  ];
+  const line = pts.map((p) => xy(p).join(',')).join(' ');
+  const start = xy(pts[0]);
+  const end = xy(pts[pts.length - 1]);
+
+  return (
+    `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="เส้นทางที่วัดได้" xmlns="http://www.w3.org/2000/svg">` +
+    `<rect width="${w}" height="${h}" fill="#f3f8f4"/>` +
+    `<polyline points="${line}" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>` +
+    `<polyline points="${line}" fill="none" stroke="#16a34a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<circle cx="${start[0]}" cy="${start[1]}" r="5.5" fill="#ffffff" stroke="#0c7a37" stroke-width="2.5"/>` +
+    `<circle cx="${end[0]}" cy="${end[1]}" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="2"/>` +
+    `</svg>`
+  );
+}
+
+function mapsRouteUrl(route) {
+  if (!Array.isArray(route) || route.length < 2) return '';
+  const at = (p) => Number(p[0]).toFixed(5) + ',' + Number(p[1]).toFixed(5);
+  const origin = at(route[0]);
+  const dest = at(route[route.length - 1]);
+  const inner = route.slice(1, -1);
+  const wp = [];
+  if (inner.length) {
+    const step = Math.max(1, Math.floor(inner.length / 8));
+    for (let i = 0; i < inner.length && wp.length < 8; i += step) wp.push(at(inner[i]));
+  }
+  let url =
+    'https://www.google.com/maps/dir/?api=1&travelmode=walking&origin=' + origin + '&destination=' + dest;
+  if (wp.length) url += '&waypoints=' + encodeURIComponent(wp.join('|'));
+  return url;
+}
+
+function renderGpsMap() {
+  const box = $('#gps-map');
+  if (!box) return;
+  const route = simplifyRoute(gps.points, 160);
+  if (route.length < 2) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  const url = mapsRouteUrl(route);
+  box.hidden = false;
+  box.innerHTML =
+    routeSvg(route) +
+    '<div class="map-foot"><span>เส้นทางล่าสุด · ' +
+    route.length +
+    ' จุด</span>' +
+    (url
+      ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">เปิดใน Google Maps ↗</a>'
+      : '') +
+    '</div>';
 }
 
 function fmtClock(ms) {
@@ -724,9 +858,17 @@ function gpsOnPosition(pos) {
     const okAcc = !gps.acc || gps.acc <= GPS_MAX_ACC;
     if (okAcc && dt >= 0.5 && d >= 1.5 && implied <= 30) {
       gps.distance += d / 1000;
-      const met = metForSpeed(implied > 0 ? implied : speed);
+      const met = metForMode(implied > 0 ? implied : speed, gps.mode);
       gps.kcal += ((met * 3.5 * state.profile.weight) / 200) * (dt / 60);
     }
+  }
+
+  /* เก็บพิกัดไว้วาดเส้นทาง (สูงสุด 800 จุด) */
+  const mapOk = !gps.paused && (!gps.acc || gps.acc <= GPS_MAX_ACC);
+  if (mapOk && gps.points.length < 800) {
+    gps.points.push({ lat: c.latitude, lng: c.longitude });
+    gps.fixes += 1;
+    if (gps.fixes % 3 === 1) renderGpsMap();
   }
 
   gps.speed = speed;
@@ -787,7 +929,17 @@ function gpsStart() {
   gps.last = null;
   gps.elapsedMs = 0;
   gps.startedAt = Date.now();
-  $('#gps-hint').textContent = 'กำลังจับสัญญาณ GPS… เปิด Location ให้เว็บนี้ และถือเครื่องให้โล่ง';
+  gps.mode = gpsMode();
+  gps.points = [];
+  gps.fixes = 0;
+  const mapBox = $('#gps-map');
+  if (mapBox) {
+    mapBox.hidden = true;
+    mapBox.innerHTML = '';
+  }
+  $('#gps-hint').textContent =
+    (gps.mode === 'walk' ? 'โหมดเดิน · ' : gps.mode === 'run' ? 'โหมดวิ่ง · ' : '') +
+    'กำลังจับสัญญาณ GPS… เปิด Location ให้เว็บนี้ และถือเครื่องให้โล่ง';
 
   gpsSetStatus('รอสัญญาณ GPS…', 'warn');
   gps.watchId = navigator.geolocation.watchPosition(gpsOnPosition, gpsOnError, {
@@ -844,14 +996,23 @@ function gpsStop() {
   const minutes = clamp(Math.round(ms / 60000) || 1, 1, 300);
   const secPerKm = km > 0.01 ? ms / 1000 / km : 0;
   const avgKmh = ms > 0 ? km / (ms / 3600000) : 0;
-  const met = metForSpeed(avgKmh || gps.speed || 4);
+  const refSpeed = avgKmh || gps.speed || 4;
+  const met = metForMode(refSpeed, gps.mode);
   const kcal = Math.max(1, Math.round(gps.kcal || calcBurn(met, minutes, state.profile.weight)));
-  const name = (avgKmh || gps.speed || 4) < 6.5 ? 'เดิน (GPS)' : 'วิ่ง (GPS)';
+  const name =
+    gps.mode === 'walk'
+      ? 'เดิน (GPS)'
+      : gps.mode === 'run'
+      ? 'วิ่ง (GPS)'
+      : refSpeed < 6.5
+      ? 'เดิน (GPS)'
+      : 'วิ่ง (GPS)';
   const bits = [];
   if (km > 0.01) bits.push(km.toFixed(2) + ' กม.');
   bits.push(fmtClock(ms));
   if (secPerKm > 0) bits.push(fmtPace(secPerKm) + '/กม.');
 
+  const route = simplifyRoute(gps.points, 120);
   pushCardio({
     id: uid(),
     name,
@@ -860,10 +1021,20 @@ function gpsStop() {
     kcal,
     detail: bits.join(' · '),
     distance: Math.round(km * 1000) / 1000,
+    ...(route.length > 1 ? { route } : {}),
   });
 
+  renderGpsMap();
   gpsSetStatus('บันทึกแล้ว ✓', '');
-  $('#gps-hint').textContent = name + ' ' + (km > 0.01 ? km.toFixed(2) + ' กม. · ' : '') + fmtClock(ms) + ' · เผาผลาญ ' + fmt(kcal) + ' kcal';
+  $('#gps-hint').textContent =
+    name +
+    ' ' +
+    (km > 0.01 ? km.toFixed(2) + ' กม. · ' : '') +
+    fmtClock(ms) +
+    ' · เผาผลาญ ' +
+    fmt(kcal) +
+    ' kcal' +
+    (route.length > 1 ? ' · เปิดแผนที่เส้นทางได้ในรายการด้านล่าง' : '');
   gps.elapsedMs = 0;
   gps.distance = 0;
   gps.kcal = 0;
@@ -888,6 +1059,13 @@ function gpsReset() {
   gps.speed = 0;
   gps.acc = null;
   gps.last = null;
+  gps.points = [];
+  gps.fixes = 0;
+  const mapBox = $('#gps-map');
+  if (mapBox) {
+    mapBox.hidden = true;
+    mapBox.innerHTML = '';
+  }
   gpsSetStatus('ปิดอยู่', 'muted');
   $('#gps-hint').textContent = 'กดเริ่มแล้วเดินหรือวิ่งได้เลย — ระบบจะคำนวณระยะทาง เพซ และแคลอรี่ให้อัตโนมัติ (ต้องอนุญาตให้เข้าถึงตำแหน่ง)';
   renderGps();
@@ -931,6 +1109,7 @@ const timer = {
 
 let beepCtx = null;
 function beep(freq, dur) {
+  if ($('#timer-beep') && !$('#timer-beep').checked) return;
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
@@ -953,7 +1132,26 @@ function beep(freq, dur) {
   }
 }
 
+/* เสียงพูดนับเซ็ต (ภาษาไทย) — ใช้ Speech Synthesis ของเบราว์เซอร์ */
+function speak(text) {
+  const toggle = $('#timer-voice');
+  if (toggle && !toggle.checked) return;
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance !== 'function') return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'th-TH';
+    u.rate = 1.05;
+    u.pitch = 1;
+    u.volume = 0.9;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  } catch (err) {
+    /* ไม่รองรับก็เงียบ */
+  }
+}
+
 function vibrate(pattern) {
+  if ($('#timer-beep') && !$('#timer-beep').checked) return;
   try {
     if (navigator.vibrate) navigator.vibrate(pattern);
   } catch (err) {
@@ -1054,6 +1252,9 @@ function timerTick() {
   if (sec <= 3 && sec > 0 && timer.lastBeep !== sec) {
     timer.lastBeep = sec;
     beep(sec === 1 ? 1040 : 760, 0.09);
+    if (sec === 3) speak(timer.state === 'rest' ? 'เตรียมตัว' : 'สาม');
+    else if (sec === 2) speak('สอง');
+    else speak('หนึ่ง');
   }
   renderTimer();
 }
@@ -1083,6 +1284,7 @@ function timerStart() {
   timer.tick = setInterval(timerTick, 200);
   beep(880, 0.14);
   vibrate(40);
+  speak('เริ่ม เซ็ต 1 จาก ' + timer.sets);
   renderTimer();
 }
 
@@ -1113,6 +1315,7 @@ function timerAdvance() {
       timer.endAt = Date.now() + timer.phaseMs;
       beep(520, 0.22);
       vibrate([50, 60, 50]);
+      speak('พัก');
     } else {
       timer.set += 1;
       timer.phaseMs = timer.workSec * 1000;
@@ -1120,6 +1323,7 @@ function timerAdvance() {
       timer.endAt = Date.now() + timer.phaseMs;
       beep(880, 0.22);
       vibrate(40);
+      speak('เซ็ต ' + timer.set + ' จาก ' + timer.sets);
     }
   } else if (timer.state === 'rest') {
     timer.set += 1;
@@ -1129,6 +1333,7 @@ function timerAdvance() {
     timer.endAt = Date.now() + timer.phaseMs;
     beep(880, 0.22);
     vibrate(40);
+    speak('เซ็ต ' + timer.set + ' จาก ' + timer.sets);
   }
   timer.lastBeep = null;
   renderTimer();
@@ -1142,7 +1347,7 @@ function saveTimerSession(activeMs) {
   const kcal = Math.max(1, calcBurn(met, minutes, state.profile.weight));
   const detail =
     setsDone + ' เซ็ต · ทำ ' + fmtClock(timer.workSec * 1000) + ' · พัก ' + fmtClock(timer.restSec * 1000);
-  pushCardio({ id: uid(), name: timer.typeName, met, minutes, kcal, detail });
+  pushCardio({ id: uid(), name: timer.typeName, met, minutes, kcal, detail, sets: setsDone });
   toast('บันทึก ' + timer.typeName + ' ' + setsDone + ' เซ็ต · ' + fmt(kcal) + ' kcal');
 }
 
@@ -1155,6 +1360,7 @@ function timerFinish() {
   beep(1040, 0.3);
   setTimeout(() => beep(1320, 0.35), 220);
   vibrate([140, 70, 140, 70, 220]);
+  speak('ครบ ' + timer.sets + ' เซ็ตแล้ว เก่งมาก');
   saveTimerSession(timer.activeMs);
   renderTimer();
 }
@@ -1202,6 +1408,12 @@ function initActivityTools() {
   gpsSetStatus('ปิดอยู่', 'muted');
   renderGps();
   renderTimer();
+  const hint = $('#gps-hint');
+  if (hint) {
+    hint.textContent =
+      (gpsMode() === 'walk' ? 'โหมดเดิน · ' : gpsMode() === 'run' ? 'โหมดวิ่ง · ' : 'โหมดอัตโนมัติ · ') +
+      'กดเริ่มแล้วเดินหรือวิ่งได้เลย — ระบบคำนวณระยะทาง เพซ และแคลอรี่ให้อัตโนมัติ';
+  }
 }
 
 /* ---------------- render: cardio ---------------- */
@@ -1237,6 +1449,13 @@ function renderCardio() {
               <div class="sub">${c.detail ? esc(c.detail) : Math.round(c.minutes) + ' นาที · MET ' + c.met}</div>
             </div>
             <span class="log-kcal burn">${fmt(c.kcal)}</span>
+            ${
+              c.route && c.route.length > 1
+                ? `<button class="map-btn" type="button" data-route="${esc(
+                    c.id
+                  )}" aria-label="ดูแผนที่เส้นทาง">🗺</button>`
+                : ''
+            }
             <button class="del-btn" type="button" data-del="cardio" data-id="${esc(
               c.id
             )}" aria-label="ลบ ${esc(c.name)}">✕</button>
@@ -1246,6 +1465,112 @@ function renderCardio() {
     : '<li class="empty">ยังไม่มีคาร์ดิโอสำหรับวันนี้</li>';
 
   updateCardioPreview();
+}
+
+/* ---------------- route modal ---------------- */
+function openRouteModal(id) {
+  const log = readLog(selectedDate);
+  const item = log.cardio.find((c) => c.id === id);
+  if (!item || !Array.isArray(item.route) || item.route.length < 2) return;
+  const url = mapsRouteUrl(item.route);
+  $('#route-title').textContent = item.name;
+  $('#route-map').innerHTML = routeSvg(item.route, { width: 640, height: 360 });
+  $('#route-meta').textContent =
+    (item.detail ? item.detail + ' · ' : '') + fmt(item.kcal) + ' kcal';
+  const link = $('#route-link');
+  if (url) {
+    link.href = url;
+    link.hidden = false;
+  } else {
+    link.hidden = true;
+  }
+  $('#route-modal').hidden = false;
+}
+
+function closeRouteModal() {
+  $('#route-modal').hidden = true;
+}
+
+/* ---------------- weekly stats ---------------- */
+function renderWeeklyStats() {
+  const grid = $('#weekly-stats');
+  if (!grid) return;
+  const days = [];
+  let km = 0;
+  let sets = 0;
+  let minutes = 0;
+  let kcal = 0;
+  let activeDays = 0;
+
+  for (let i = 6; i >= 0; i--) {
+    const date = addDays(todayISO(), -i);
+    const log = readLog(date);
+    const dKm = sum(log.cardio, 'distance');
+    const dSets = sum(log.cardio, 'sets');
+    const dMin = sum(log.cardio, 'minutes');
+    const dKcal = sum(log.cardio, 'kcal');
+    const active = dMin > 0;
+    if (active) activeDays += 1;
+    km += dKm;
+    sets += dSets;
+    minutes += dMin;
+    kcal += dKcal;
+    days.push({ date, km: dKm, minutes: dMin, active });
+  }
+
+  grid.innerHTML =
+    '<div class="gps-stat"><span>ระยะรวม</span><strong>' +
+    km.toFixed(2) +
+    '</strong><small>กม.</small></div>' +
+    '<div class="gps-stat"><span>เซ็ตรวม</span><strong>' +
+    fmt(sets) +
+    '</strong><small>เซ็ต</small></div>' +
+    '<div class="gps-stat"><span>เวลารวม</span><strong>' +
+    fmt(minutes) +
+    '</strong><small>นาที</small></div>' +
+    '<div class="gps-stat"><span>แคลรวม</span><strong>' +
+    fmt(kcal) +
+    '</strong><small>kcal</small></div>';
+
+  const maxKm = Math.max.apply(
+    null,
+    days.map((d) => d.km).concat([0.001])
+  );
+
+  $('#weekly-bars').innerHTML = days
+    .map((d) => {
+      const h = d.km > 0 ? Math.max(8, Math.round((d.km / maxKm) * 100)) : 0;
+      const value = d.km >= 0.005 ? d.km.toFixed(1) : d.minutes ? Math.round(d.minutes) + '′' : '';
+      return (
+        '<div class="wb' +
+        (d.active ? '' : ' is-rest') +
+        (d.date === todayISO() ? ' is-today' : '') +
+        '" title="' +
+        d.date +
+        '"><small>' +
+        (value || '&nbsp;') +
+        '</small><b style="height:' +
+        h +
+        '%"></b><span>' +
+        weekdayShort(d.date) +
+        '</span></div>'
+      );
+    })
+    .join('');
+
+  const pill = $('#weekly-pill');
+  pill.textContent = activeDays + ' วัน';
+  pill.className = 'pill ' + (activeDays ? '' : 'muted');
+  $('#weekly-note').textContent =
+    km > 0 || sets > 0
+      ? 'ระยะทาง ' +
+        km.toFixed(2) +
+        ' กม. · ' +
+        fmt(sets) +
+        ' เซ็ต · ' +
+        fmt(minutes) +
+        ' นาที ใน 7 วันล่าสุด'
+      : 'ยังไม่มีข้อมูลกิจกรรมใน 7 วันล่าสุด — เริ่มเดิน/วิ่งด้วย GPS หรือใช้ตัวจับเวลาได้เลย';
 }
 
 /* ---------------- render: date bars ---------------- */
@@ -1902,6 +2227,7 @@ function renderAll() {
   renderToday();
   renderFood();
   renderCardio();
+  renderWeeklyStats();
   renderProfileHead();
   renderDateBars();
   if (currentTab === 'plan') renderPlan();
@@ -1981,6 +2307,12 @@ function pushCardio(entry) {
   };
   if (entry.detail) item.detail = String(entry.detail).slice(0, 80);
   if (Number(entry.distance) > 0) item.distance = clamp(Number(entry.distance), 0, 300);
+  if (Number(entry.sets) > 0) item.sets = clamp(Math.round(Number(entry.sets)), 1, 999);
+  if (Array.isArray(entry.route) && entry.route.length > 1) {
+    item.route = entry.route
+      .slice(0, 200)
+      .map((p) => [roundCoord(p[0]), roundCoord(p[1])]);
+  }
   log.cardio.unshift(item);
   saveState();
   renderAll();
@@ -2263,6 +2595,17 @@ function bindEvents() {
       return;
     }
 
+    const routeBtn = e.target.closest('[data-route]');
+    if (routeBtn) {
+      openRouteModal(routeBtn.dataset.route);
+      return;
+    }
+
+    if (e.target.closest('#route-close') || e.target.id === 'route-modal') {
+      closeRouteModal();
+      return;
+    }
+
     const day = e.target.closest('[data-day]');
     if (day) {
       setDate(addDays(selectedDate, Number(day.dataset.day)));
@@ -2310,6 +2653,22 @@ function bindEvents() {
 
   document.addEventListener('change', (e) => {
     if (e.target.classList.contains('date-input')) setDate(e.target.value);
+    if (e.target.id === 'gps-mode') {
+      gps.mode = gpsMode();
+      if (!gps.active) {
+        $('#gps-hint').textContent =
+          (gps.mode === 'walk'
+            ? 'โหมดเดิน · '
+            : gps.mode === 'run'
+            ? 'โหมดวิ่ง · '
+            : 'โหมดอัตโนมัติ · ') +
+          'กดเริ่มแล้วเดินหรือวิ่งได้เลย — ระบบคำนวณระยะทาง เพซ และแคลอรี่ให้อัตโนมัติ';
+      }
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#route-modal').hidden) closeRouteModal();
   });
 
   /* food */

@@ -213,6 +213,11 @@ const VISION_PROMPT =
   '{"name":"ชื่ออาหารภาษาไทย","kcal":จำนวนแคลอรี่รวมทั้งจานหรือทั้งมื้อที่เห็น,"protein":โปรตีนรวมเป็นกรัม}\n' +
   'kcal เป็นตัวเลขเต็ม (ถ้าเป็นหลายอย่างให้รวมทั้งมื้อ) protein เป็นตัวเลขเต็มเช่นกัน';
 
+const NUTRITION_PROMPT =
+  'ให้ประมาณคุณค่าทางโภชนาการของอาหารที่ชื่อว่า "{q}" ตอบเป็น JSON ล้วนเท่านั้น ไม่มีข้อความอื่น ในรูปแบบ:\n' +
+  '{"kcal":แคลอรี่ต่อ 1 หน่วยบริโภคหรือ 1 จาน,"protein":โปรตีนกรัม,"fat":ไขมันกรัม,"carbs":คาร์โบไฮเดรตกรัม}\n' +
+  'ให้เป็นตัวเลขเต็ม ถ้าไม่แน่ใจให้ประมาณอย่างสมเหตุสมผล';
+
 function safeJson(text) {
   if (!text) return null;
   const s = text.trim().replace(/^```(?:json)?/i, '').replace(/```$/,'').trim();
@@ -281,6 +286,49 @@ async function analyzeImage(imageB64, mime) {
   };
 }
 
+async function lookupNutrition(q) {
+  if (!config.GEMINI_API_KEY) {
+    const e = new Error('ยังไม่ได้ตั้ง GEMINI_API_KEY (สร้าง config.json หรือตั้ง env)');
+    e.code = 'no_key';
+    throw e;
+  }
+  const model = config.GEMINI_MODEL || 'gemini-3.5-flash';
+  const endpoint =
+    'https://generativelanguage.googleapis.com/v1beta/models/' +
+    encodeURIComponent(model) +
+    ':generateContent?key=' +
+    encodeURIComponent(config.GEMINI_API_KEY);
+
+  const payload = {
+    contents: [{ parts: [{ text: NUTRITION_PROMPT.replace('{q}', q) }] }],
+    generationConfig: { response_mime_type: 'application/json', temperature: 0.2 },
+  };
+
+  const resp = await fetchWithTimeout(
+    endpoint,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) },
+    20000
+  );
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const e = new Error((data && data.error && data.error.message) || 'Gemini ตอบกลับ ' + resp.status);
+    e.status = resp.status;
+    throw e;
+  }
+  const text = (data.candidates || [])
+    .map((c) => (c.content && c.content.parts ? c.content.parts.map((p) => p.text || '').join('') : ''))
+    .join('');
+  const parsed = safeJson(text);
+  if (!parsed) throw new Error('AI ตอบกลับในรูปแบบที่อ่านไม่ได้ ลองใหม่');
+
+  return {
+    kcal: clamp(Math.round(Number(parsed.kcal) || 0), 1, 5000),
+    protein: clamp(Math.round(Number(parsed.protein) || 0), 0, 300),
+    fat: clamp(Math.round(Number(parsed.fat) || 0), 0, 300),
+    carbs: clamp(Math.round(Number(parsed.carbs) || 0), 0, 500),
+  };
+}
+
 /* ---------------- router ---------------- */
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://localhost');
@@ -310,6 +358,14 @@ const server = http.createServer(async (req, res) => {
       if (!q) return json(res, 400, { error: 'missing_query' });
       const items = await cpSearch(q);
       json(res, 200, { items });
+      return;
+    }
+
+    if (req.method === 'GET' && u.pathname === '/api/nutrition') {
+      const q = (u.searchParams.get('q') || '').trim();
+      if (!q) return json(res, 400, { error: 'missing_query' });
+      const result = await lookupNutrition(q);
+      json(res, 200, result);
       return;
     }
 

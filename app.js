@@ -1031,22 +1031,74 @@ function fillProfileForm() {
 }
 
 /* ---------------- online: search & photo ---------------- */
-function apiFetch(path, options) {
-  return fetch(path, options).then((r) => {
-    if (!r.ok) {
-      return r
-        .json()
-        .catch(() => ({}))
-        .then((j) => {
-          throw new Error(j.message || 'คำขอไม่สำเร็จ (' + r.status + ')');
-        });
+const API_BASE_KEY = 'fitplan.apiBase';
+
+function getApiBase() {
+  if (!storage) return '';
+  try {
+    return String(storage.getItem(API_BASE_KEY) || '').trim().replace(/\/+$/, '');
+  } catch (err) {
+    return '';
+  }
+}
+
+function setApiBase(v) {
+  if (!storage) return;
+  try {
+    const s = String(v || '').trim().replace(/\/+$/, '');
+    if (s) storage.setItem(API_BASE_KEY, s);
+    else storage.removeItem(API_BASE_KEY);
+  } catch (err) {
+    /* ignore */
+  }
+}
+
+function parseApi(r) {
+  if (!r.ok) {
+    return r
+      .json()
+      .catch(() => ({}))
+      .then((j) => {
+        throw new Error(j.message || 'คำขอไม่สำเร็จ (' + r.status + ')');
+      });
+  }
+  return r.json();
+}
+
+/* เรียก backend ได้สองแบบ:
+   - ถ้าตั้งลิงก์ Apps Script (หน้าโปรไฟล์) → เรียก Apps Script
+   - ถ้าไม่มี → เรียก same-origin (โหมด node server.js) */
+function apiFetch(action, params, method) {
+  const base = getApiBase();
+  if (base) {
+    if (method === 'POST') {
+      return fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ action: action }, params || {})),
+      }).then(parseApi);
     }
-    return r.json();
-  });
+    const qs = [['action', action]]
+      .concat(Object.entries(params || {}))
+      .map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v))
+      .join('&');
+    return fetch(base + '?' + qs).then(parseApi);
+  }
+  if (action === 'health') return fetch('/api/health').then(parseApi);
+  if (action === 'search')
+    return fetch('/api/search?q=' + encodeURIComponent((params && params.q) || '')).then(parseApi);
+  if (action === 'vision') {
+    return fetch('/api/vision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params || {}),
+    }).then(parseApi);
+  }
+  return Promise.reject(new Error('ไม่รู้จัก action: ' + action));
 }
 
 function checkOnline() {
-  return apiFetch('/api/health')
+  return apiFetch('health')
     .then((j) => Boolean(j && j.ok))
     .catch(() => false);
 }
@@ -1054,7 +1106,11 @@ function checkOnline() {
 function requireOnline() {
   return checkOnline().then((ok) => {
     if (!ok) {
-      toast('เปิดผ่าน server ก่อน — รัน node server.js แล้วเข้า http://localhost:3000');
+      toast(
+        getApiBase()
+          ? 'ติดต่อ backend ไม่ได้ — ตรวจลิงก์ Apps Script ในหน้าโปรไฟล์'
+          : 'ยังไม่ได้ตั้งค่า backend — ตั้งลิงก์ Apps Script ในหน้าโปรไฟล์ (หรือรัน node server.js)'
+      );
       throw new Error('offline');
     }
     return true;
@@ -1068,7 +1124,7 @@ async function runSearch() {
   const box = $('#search-results');
   box.innerHTML = '<div class="search-empty">กำลังค้นหา…</div>';
   try {
-    const j = await apiFetch('/api/search?q=' + encodeURIComponent(q));
+    const j = await apiFetch('search', { q: q });
     searchResults = j.items || [];
     renderSearchResults();
   } catch (err) {
@@ -1084,14 +1140,24 @@ function renderSearchResults() {
   }
   box.innerHTML = searchResults
     .map((r, i) => {
-      const img = '/api/image?url=' + encodeURIComponent(r.image);
-      const meta = [r.weight, r.category].filter(Boolean).join(' · ');
+      const hasKcal = Number(r.kcal) > 0;
+      const img = r.image || '';
+      const meta = [r.category, r.weight].filter(Boolean).join(' · ');
+      const kcalText = hasKcal
+        ? fmt(r.kcal) + ' kcal' + (r.protein ? ' · P ' + fmt(r.protein) : '')
+        : 'แตะ + เพื่อคำนวณแคล';
+      const tag = r.source === 'sheet' ? 'ของฉัน' : 'CP';
       return `<article class="rec-card">
-        <div class="rec-thumb"><img src="${esc(img)}" alt="${esc(r.name)}" loading="lazy" /></div>
+        <div class="rec-thumb">${
+          img
+            ? `<img src="${esc(img)}" alt="${esc(r.name)}" loading="lazy" referrerpolicy="no-referrer" />`
+            : '<span class="rec-noimg" aria-hidden="true">🍽</span>'
+        }</div>
         <div class="rec-name">${esc(r.name)}</div>
-        <div class="rec-meta">${esc(meta || 'สินค้า CP')}</div>
+        <div class="rec-meta">${esc(kcalText)}</div>
+        ${meta ? `<div class="rec-meta">${esc(meta)}</div>` : ''}
         <div class="rec-foot">
-          <span class="rec-price">เพิ่ม</span>
+          <span class="rec-price">${esc(tag)}</span>
           <button class="rec-add" type="button" data-online-add="${i}" aria-label="เพิ่ม ${esc(r.name)}">+</button>
         </div>
       </article>`;
@@ -1150,11 +1216,7 @@ async function handlePhoto(file) {
   try {
     const { dataUrl, mime } = await compressImage(file);
     const base64 = dataUrl.split(',')[1];
-    const j = await apiFetch('/api/vision', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: base64, mime }),
-    });
+    const j = await apiFetch('vision', { image: base64, mime }, 'POST');
     renderPhotoResult(j);
   } catch (err) {
     photoLoading(false);
@@ -1182,6 +1244,39 @@ function renderPhotoResult(j) {
   </div>`;
 }
 
+async function lookupNutrition(name) {
+  try {
+    const j = await apiFetch('nutrition', { q: name });
+    if (j && Number(j.kcal) > 0) {
+      $('#food-kcal').value = Math.round(Number(j.kcal));
+      if (Number(j.protein) > 0) $('#food-protein-input').value = Math.round(Number(j.protein));
+      toast('ได้แคลอรี่จาก AI แล้ว แก้ไขได้ก่อนกดเพิ่ม');
+      return true;
+    }
+  } catch (err) {
+    /* ignore — ปล่อยให้ผู้ใช้กรอกเอง */
+  }
+  toast('ยังคำนวณไม่ได้ — ใส่แคลอรี่เองได้เลย');
+  return false;
+}
+
+function updateBackendStatus() {
+  const el = $('#backend-status');
+  const base = getApiBase();
+  if ($('#pf-apibase')) $('#pf-apibase').value = base;
+  if (!base) {
+    el.textContent = 'ยังไม่ตั้งค่า';
+    el.className = 'pill muted';
+    return;
+  }
+  el.textContent = 'กำลังตรวจสอบ…';
+  el.className = 'pill muted';
+  checkOnline().then((ok) => {
+    el.textContent = ok ? 'เชื่อมต่อได้ ✓' : 'เชื่อมต่อไม่ได้';
+    el.className = 'pill ' + (ok ? '' : 'warn');
+  });
+}
+
 /* ---------------- render all ---------------- */
 function renderAll() {
   renderShell();
@@ -1204,7 +1299,10 @@ function showPage(tab, opts = {}) {
     b.classList.toggle('active', b.dataset.nav === tab);
   });
   renderAll();
-  if (tab === 'profile') fillProfileForm();
+  if (tab === 'profile') {
+    fillProfileForm();
+    updateBackendStatus();
+  }
   if (!opts.silent) window.scrollTo({ top: 0, behavior: 'auto' });
   state.ui.lastTab = tab;
   saveState();
@@ -1537,11 +1635,16 @@ function bindEvents() {
     if (onlineAdd) {
       const item = searchResults[Number(onlineAdd.dataset.onlineAdd)];
       if (item) {
-        $('#food-name').value = item.name;
-        $('#food-kcal').value = '';
-        $('#food-protein-input').value = '';
-        $('#food-kcal').focus();
-        toast('ใส่แคลอรี่ของ "' + item.name.slice(0, 30) + '" แล้วกดเพิ่ม');
+        if (Number(item.kcal) > 0) {
+          addFood(item.name, Number(item.kcal), Number(item.protein) || 0, selectedMeal);
+        } else {
+          $('#food-name').value = item.name;
+          $('#food-kcal').value = '';
+          $('#food-protein-input').value = '';
+          $('#food-kcal').focus();
+          toast('กำลังหาข้อมูลแคลอรี่…');
+          lookupNutrition(item.name);
+        }
       }
       return;
     }
@@ -1677,6 +1780,19 @@ function bindEvents() {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (file) handlePhoto(file);
+  });
+
+  /* backend setting */
+  $('#btn-save-apibase').addEventListener('click', () => {
+    setApiBase($('#pf-apibase').value);
+    toast(getApiBase() ? 'บันทึกลิงก์ backend แล้ว' : 'ล้างลิงก์ backend แล้ว');
+    updateBackendStatus();
+  });
+  $('#btn-test-apibase').addEventListener('click', async () => {
+    setApiBase($('#pf-apibase').value);
+    updateBackendStatus();
+    const ok = await checkOnline();
+    toast(ok ? 'เชื่อมต่อ backend ได้ ✓' : 'เชื่อมต่อไม่ได้ — ตรวจลิงก์และการตั้งค่า');
   });
 
   /* responsive charts */

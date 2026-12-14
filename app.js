@@ -650,6 +650,7 @@ const gps = {
   mode: 'auto',
   points: [], /* {lat,lng} สำหรับวาดเส้นทาง */
   fixes: 0,
+  lastMinute: 0,
 };
 
 function haversine(a, b) {
@@ -763,26 +764,189 @@ function mapsRouteUrl(route) {
   return url;
 }
 
-function renderGpsMap() {
+/* ---------- Leaflet (แผนที่ถนนจริง) โหลดเมื่อต้องใช้เท่านั้น ---------- */
+const LEAFLET_ASSETS = {
+  css: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+  cssIntegrity: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=',
+  js: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+  jsIntegrity: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=',
+};
+const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const OSM_ATTRIB = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+
+let leafletLoading = null;
+let leafletFailed = false;
+let gpsMap = null;
+let gpsLine = null;
+let gpsStartDot = null;
+let gpsNowDot = null;
+let routeModalMap = null;
+let routeModalId = null;
+
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (leafletFailed) return Promise.reject(new Error('leaflet unavailable'));
+  if (leafletLoading) return leafletLoading;
+
+  leafletLoading = new Promise((resolve, reject) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = LEAFLET_ASSETS.css;
+    css.integrity = LEAFLET_ASSETS.cssIntegrity;
+    css.crossOrigin = '';
+    document.head.appendChild(css);
+
+    const script = document.createElement('script');
+    script.src = LEAFLET_ASSETS.js;
+    script.integrity = LEAFLET_ASSETS.jsIntegrity;
+    script.crossOrigin = '';
+    script.async = true;
+    script.onload = () => (window.L ? resolve(window.L) : reject(new Error('leaflet missing')));
+    script.onerror = () => {
+      leafletFailed = true;
+      leafletLoading = null;
+      reject(new Error('leaflet load failed'));
+    };
+    document.head.appendChild(script);
+  });
+  return leafletLoading;
+}
+
+function tileLayer(L) {
+  return L.tileLayer(OSM_TILES, { maxZoom: 19, attribution: OSM_ATTRIB });
+}
+
+let gpsLeafletInit = null;
+
+function ensureGpsLeaflet() {
+  if (gpsMap) return Promise.resolve(gpsMap);
+  if (gpsLeafletInit) return gpsLeafletInit;
+
+  gpsLeafletInit = (async () => {
+    let L;
+    try {
+      L = await loadLeaflet();
+    } catch (err) {
+      gpsLeafletInit = null;
+      return null;
+    }
+    const box = $('#gps-leaflet');
+    if (!box) {
+      gpsLeafletInit = null;
+      return null;
+    }
+    box.hidden = false;
+    gpsMap = L.map(box, { zoomControl: true }).setView([13.7563, 100.5018], 16);
+    tileLayer(L).addTo(gpsMap);
+    requestAnimationFrame(() => {
+      if (gpsMap) gpsMap.invalidateSize();
+    });
+    return gpsMap;
+  })();
+
+  return gpsLeafletInit;
+}
+
+function drawGpsRoute() {
+  if (!gpsMap || !window.L || gps.points.length < 2) return;
+  const L = window.L;
+  const latlngs = gps.points.map((p) => [p.lat, p.lng]);
+  const last = latlngs[latlngs.length - 1];
+
+  if (!gpsLine) {
+    gpsLine = L.polyline(latlngs, {
+      color: '#16a34a',
+      weight: 5,
+      opacity: 0.9,
+      lineJoin: 'round',
+    }).addTo(gpsMap);
+    gpsStartDot = L.circleMarker(latlngs[0], {
+      radius: 6,
+      color: '#0c7a37',
+      weight: 3,
+      fillColor: '#ffffff',
+      fillOpacity: 1,
+    }).addTo(gpsMap);
+    gpsMap.fitBounds(L.latLngBounds(latlngs).pad(0.25), { maxZoom: 17 });
+  } else {
+    gpsLine.setLatLngs(latlngs);
+  }
+
+  if (!gpsNowDot) {
+    gpsNowDot = L.circleMarker(last, {
+      radius: 7,
+      color: '#ffffff',
+      weight: 3,
+      fillColor: '#16a34a',
+      fillOpacity: 1,
+    }).addTo(gpsMap);
+  } else {
+    gpsNowDot.setLatLng(last);
+  }
+
+  if (gps.points.length > 2) gpsMap.panTo(last, { animate: false });
+}
+
+function clearGpsRoute() {
+  if (!gpsMap) return;
+  [gpsLine, gpsStartDot, gpsNowDot].forEach((layer) => {
+    if (layer) gpsMap.removeLayer(layer);
+  });
+  gpsLine = null;
+  gpsStartDot = null;
+  gpsNowDot = null;
+}
+
+function hideGpsMap() {
+  const area = $('#gps-map-area');
+  if (area) area.hidden = true;
   const box = $('#gps-map');
-  if (!box) return;
-  const route = simplifyRoute(gps.points, 160);
-  if (route.length < 2) {
+  if (box) {
     box.hidden = true;
     box.innerHTML = '';
+  }
+  const leaf = $('#gps-leaflet');
+  if (leaf) leaf.hidden = true;
+  clearGpsRoute();
+}
+
+function renderGpsMap() {
+  const area = $('#gps-map-area');
+  if (!area) return;
+  const route = simplifyRoute(gps.points, 160);
+  const has = route.length > 1;
+  area.hidden = !has;
+  const sketch = $('#gps-map');
+  const leaf = $('#gps-leaflet');
+  const foot = $('#gps-map-foot');
+  const label = $('#gps-map-label');
+  const link = $('#gps-map-link');
+
+  if (!has) {
+    if (sketch) sketch.hidden = true;
+    if (leaf) leaf.hidden = true;
+    if (foot) foot.hidden = true;
     return;
   }
+
   const url = mapsRouteUrl(route);
-  box.hidden = false;
-  box.innerHTML =
-    routeSvg(route) +
-    '<div class="map-foot"><span>เส้นทางล่าสุด · ' +
-    route.length +
-    ' จุด</span>' +
-    (url
-      ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">เปิดใน Google Maps ↗</a>'
-      : '') +
-    '</div>';
+  if (foot) foot.hidden = !url;
+  if (label) label.textContent = 'เส้นทาง · ' + route.length + ' จุด';
+  if (link && url) link.href = url;
+
+  if (window.L && gpsMap) {
+    leaf.hidden = false;
+    sketch.hidden = true;
+    drawGpsRoute();
+    gpsMap.invalidateSize();
+  } else {
+    leaf.hidden = true;
+    sketch.hidden = false;
+    sketch.innerHTML = routeSvg(route);
+    ensureGpsLeaflet().then((m) => {
+      if (m) renderGpsMap();
+    });
+  }
 }
 
 function fmtClock(ms) {
@@ -834,6 +998,17 @@ function renderGps() {
   $('#gps-pause').hidden = !gps.active;
   $('#gps-stop').hidden = !gps.active;
   $('#gps-pause').textContent = gps.paused ? 'ทำต่อ' : 'หยุดชั่วคราว';
+
+  /* เตือนด้วยเสียงทุก ๆ 1 นาที */
+  if (gps.active && !gps.paused) {
+    const min = Math.floor(ms / 60000);
+    if (min >= 1 && min > gps.lastMinute) {
+      gps.lastMinute = min;
+      const bits = ['ผ่านไป ' + min + ' นาที'];
+      if (gps.distance >= 0.05) bits.push('ระยะ ' + gps.distance.toFixed(2) + ' กิโลเมตร');
+      speak(bits.join(' '), '#gps-voice');
+    }
+  }
 }
 
 function gpsOnPosition(pos) {
@@ -932,11 +1107,8 @@ function gpsStart() {
   gps.mode = gpsMode();
   gps.points = [];
   gps.fixes = 0;
-  const mapBox = $('#gps-map');
-  if (mapBox) {
-    mapBox.hidden = true;
-    mapBox.innerHTML = '';
-  }
+  gps.lastMinute = 0;
+  hideGpsMap();
   $('#gps-hint').textContent =
     (gps.mode === 'walk' ? 'โหมดเดิน · ' : gps.mode === 'run' ? 'โหมดวิ่ง · ' : '') +
     'กำลังจับสัญญาณ GPS… เปิด Location ให้เว็บนี้ และถือเครื่องให้โล่ง';
@@ -1061,11 +1233,8 @@ function gpsReset() {
   gps.last = null;
   gps.points = [];
   gps.fixes = 0;
-  const mapBox = $('#gps-map');
-  if (mapBox) {
-    mapBox.hidden = true;
-    mapBox.innerHTML = '';
-  }
+  gps.lastMinute = 0;
+  hideGpsMap();
   gpsSetStatus('ปิดอยู่', 'muted');
   $('#gps-hint').textContent = 'กดเริ่มแล้วเดินหรือวิ่งได้เลย — ระบบจะคำนวณระยะทาง เพซ และแคลอรี่ให้อัตโนมัติ (ต้องอนุญาตให้เข้าถึงตำแหน่ง)';
   renderGps();
@@ -1133,8 +1302,8 @@ function beep(freq, dur) {
 }
 
 /* เสียงพูดนับเซ็ต (ภาษาไทย) — ใช้ Speech Synthesis ของเบราว์เซอร์ */
-function speak(text) {
-  const toggle = $('#timer-voice');
+function speak(text, toggleSelector) {
+  const toggle = $(toggleSelector || '#timer-voice');
   if (toggle && !toggle.checked) return;
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance !== 'function') return;
   try {
@@ -1474,9 +1643,7 @@ function openRouteModal(id) {
   if (!item || !Array.isArray(item.route) || item.route.length < 2) return;
   const url = mapsRouteUrl(item.route);
   $('#route-title').textContent = item.name;
-  $('#route-map').innerHTML = routeSvg(item.route, { width: 640, height: 360 });
-  $('#route-meta').textContent =
-    (item.detail ? item.detail + ' · ' : '') + fmt(item.kcal) + ' kcal';
+  $('#route-meta').textContent = (item.detail ? item.detail + ' · ' : '') + fmt(item.kcal) + ' kcal';
   const link = $('#route-link');
   if (url) {
     link.href = url;
@@ -1484,11 +1651,67 @@ function openRouteModal(id) {
   } else {
     link.hidden = true;
   }
+
+  routeModalId = id;
+  const sketch = $('#route-map');
+  sketch.innerHTML = routeSvg(item.route, { width: 640, height: 360 });
+  sketch.hidden = false;
+  const leaf = $('#route-leaflet');
+  leaf.hidden = true;
   $('#route-modal').hidden = false;
+
+  loadLeaflet()
+    .then((L) => {
+      if ($('#route-modal').hidden || routeModalId !== id) return;
+      showRouteLeaflet(item.route, L);
+    })
+    .catch(() => {
+      /* ไม่มีเน็ต/โหลดไม่ได้ → ใช้ภาพเส้นทางแบบ SVG แทน */
+    });
+}
+
+function showRouteLeaflet(route, L) {
+  const box = $('#route-leaflet');
+  if (!box) return;
+  if (routeModalMap) {
+    routeModalMap.remove();
+    routeModalMap = null;
+  }
+  const latlngs = route.map((p) => [Number(p[0]), Number(p[1])]);
+  box.hidden = false;
+  box.innerHTML = '';
+  routeModalMap = L.map(box, { zoomControl: true }).setView(latlngs[0], 16);
+  tileLayer(L).addTo(routeModalMap);
+  L.polyline(latlngs, { color: '#16a34a', weight: 5, opacity: 0.92, lineJoin: 'round' }).addTo(routeModalMap);
+  L.circleMarker(latlngs[0], { radius: 6, color: '#0c7a37', weight: 3, fillColor: '#fff', fillOpacity: 1 }).addTo(
+    routeModalMap
+  );
+  L.circleMarker(latlngs[latlngs.length - 1], {
+    radius: 6,
+    color: '#fff',
+    weight: 2,
+    fillColor: '#16a34a',
+    fillOpacity: 1,
+  }).addTo(routeModalMap);
+  routeModalMap.fitBounds(L.latLngBounds(latlngs).pad(0.25), { maxZoom: 17 });
+  setTimeout(() => {
+    if (routeModalMap) routeModalMap.invalidateSize();
+  }, 90);
+  $('#route-map').hidden = true;
 }
 
 function closeRouteModal() {
   $('#route-modal').hidden = true;
+  routeModalId = null;
+  if (routeModalMap) {
+    routeModalMap.remove();
+    routeModalMap = null;
+  }
+  const leaf = $('#route-leaflet');
+  if (leaf) {
+    leaf.hidden = true;
+    leaf.innerHTML = '';
+  }
 }
 
 /* ---------------- weekly stats ---------------- */
@@ -2248,6 +2471,11 @@ function showPage(tab, opts = {}) {
     fillProfileForm();
     updateBackendStatus();
   }
+  if (tab === 'cardio' && gpsMap) {
+    setTimeout(() => {
+      if (gpsMap) gpsMap.invalidateSize();
+    }, 60);
+  }
   if (!opts.silent) window.scrollTo({ top: 0, behavior: 'auto' });
   state.ui.lastTab = tab;
   saveState();
@@ -2707,7 +2935,10 @@ function bindEvents() {
   $('#gps-stop').addEventListener('click', gpsStop);
   $('#gps-reset').addEventListener('click', gpsReset);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && gps.active && !gps.paused) gpsRequestWakeLock();
+    if (document.visibilityState !== 'visible') return;
+    if (gps.active && !gps.paused) gpsRequestWakeLock();
+    if (gpsMap) gpsMap.invalidateSize();
+    if (routeModalMap) routeModalMap.invalidateSize();
   });
 
   /* interval timer */

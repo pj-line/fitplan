@@ -243,6 +243,9 @@
               <option value="run">วิ่ง</option>
             </select>
           </label>
+          <div class="toggles">
+            <label class="toggle"><input type="checkbox" id="gps-voice" checked /> 🔊 เตือนทุก 1 นาที</label>
+          </div>
           <div class="gps-grid">
             <div class="gps-stat"><span>ระยะทาง</span><strong id="gps-dist">0.00</strong><small>กม.</small></div>
             <div class="gps-stat"><span>เวลา</span><strong id="gps-time">00:00</strong><small>นาที</small></div>
@@ -253,7 +256,14 @@
             <span id="gps-speed">0.0 กม./ชม.</span>
             <span class="muted xsmall" id="gps-accuracy">รอสัญญาณ GPS…</span>
           </div>
-          <div class="gps-map" id="gps-map" hidden></div>
+          <div class="gps-map-area" id="gps-map-area" hidden>
+            <div class="leaflet-box" id="gps-leaflet" hidden></div>
+            <div class="gps-map" id="gps-map" hidden></div>
+            <div class="map-foot" id="gps-map-foot">
+              <span id="gps-map-label">เส้นทาง</span>
+              <a id="gps-map-link" href="#" target="_blank" rel="noopener noreferrer">เปิดใน Google Maps ↗</a>
+            </div>
+          </div>
           <div class="btn-row">
             <button class="btn primary" id="gps-start" type="button">เริ่มบันทึก</button>
             <button class="btn soft" id="gps-pause" type="button" hidden>หยุดชั่วคราว</button>
@@ -541,6 +551,7 @@
       <button class="icon-btn" type="button" id="route-close" aria-label="ปิด">✕</button>
     </div>
     <div id="route-map"></div>
+    <div class="leaflet-box modal-map" id="route-leaflet" hidden></div>
     <p class="muted xsmall" id="route-meta">—</p>
     <a class="btn soft block" id="route-link" href="#" target="_blank" rel="noopener noreferrer">เปิดใน Google Maps</a>
   </div>

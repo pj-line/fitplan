@@ -458,16 +458,23 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .timer-display.is-done span { color: var(--green-d); }
 
 /* ---------- route map ---------- */
-.gps-map {
+.gps-map-area {
   margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 14px;
   overflow: hidden; background: #f3f8f4;
+  position: relative; z-index: 0; isolation: isolate;
 }
+.leaflet-box { width: 100%; height: 210px; background: #e8efe9; }
+.leaflet-box.modal-map { height: 260px; border-radius: 12px; overflow: hidden; margin-bottom: 8px; }
+.leaflet-box[hidden] { display: none; }
 .gps-map svg { display: block; width: 100%; height: auto; }
-.gps-map .map-foot {
+.gps-map .map-foot,
+.map-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 7px 10px; border-top: 1px solid var(--line-2); font-size: 11.5px; color: var(--muted);
 }
-.gps-map .map-foot a { color: var(--green-d); font-weight: 700; text-decoration: none; }
+.map-foot a { color: var(--green-d); font-weight: 700; text-decoration: none; }
+.map-foot[hidden] { display: none; }
+.map-foot span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-btn {
   flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px;
   border: 1px solid var(--line); background: #fbfdfb;

@@ -170,6 +170,19 @@
 
         <section class="card">
           <div class="card-head">
+            <h3>ค้นหาอาหารออนไลน์</h3>
+            <span class="tag7">CP</span>
+          </div>
+          <div class="search-row">
+            <input id="search-q" placeholder="เช่น อกไก่, ข้าวผัด, สุกี้" maxlength="60" />
+            <button class="btn primary" id="search-btn" type="button">ค้นหา</button>
+          </div>
+          <div class="rec-scroll" id="search-results"></div>
+          <p class="muted xsmall rec-note" id="search-note">ดึงชื่อ/รูป/น้ำหนักจาก cpknowwhatyoueat.com · ใช้ปุ่มถ่ายรูปเพื่อคำนวณแคลอรี่ได้เลย</p>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
             <h3 id="meal-log-title">มื้อเช้าที่กิน</h3>
             <span class="pill" id="meal-log-total">0 kcal</span>
           </div>
@@ -179,6 +192,9 @@
             <input id="food-protein-input" type="number" inputmode="numeric" min="0" max="300" placeholder="โปรตีน" />
             <button class="btn primary" type="submit">เพิ่ม</button>
           </form>
+          <button class="btn soft block" id="photo-btn" type="button">📷 ถ่ายรูปเพื่อคำนวณแคลอรี่</button>
+          <input type="file" id="photo-input" accept="image/*" capture="environment" hidden />
+          <div class="photo-result" id="photo-result" hidden></div>
           <ul class="log-list" id="food-list"></ul>
         </section>
       </section>

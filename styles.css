@@ -325,6 +325,45 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .rec-add:hover { background: var(--green-d); }
 .rec-note { margin-top: 2px; }
 
+/* ---------- online search & photo ---------- */
+.search-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.search-row input { flex: 1; }
+.search-row .btn { flex: 0 0 auto; }
+#search-results:empty { display: none; }
+.search-empty {
+  padding: 14px 12px; text-align: center;
+  font-size: 12.5px; color: var(--muted);
+  border: 1px dashed var(--line); border-radius: 12px;
+}
+
+.photo-result { margin: 0 0 12px; }
+.photo-card {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; border: 1px solid var(--green-line);
+  background: var(--green-soft); border-radius: 14px;
+}
+.photo-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.photo-head strong { font-size: 14px; }
+.photo-inputs { display: grid; grid-template-columns: 1fr 84px 92px; gap: 8px; }
+.photo-inputs input { background: #fff; }
+.photo-actions { display: flex; gap: 8px; }
+.photo-actions .btn { flex: 1; }
+.photo-loading {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px; color: var(--ink-2); font-size: 13px;
+}
+.spinner {
+  width: 18px; height: 18px; flex: 0 0 auto; border-radius: 50%;
+  border: 2px solid var(--green-line); border-top-color: var(--green);
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 560px) {
+  .photo-inputs { grid-template-columns: 1fr 1fr auto; }
+  .photo-inputs input#photo-name { grid-column: 1 / -1; }
+}
+
 .add-form { display: grid; gap: 8px; margin: 4px 0 12px; align-items: center; }
 .form-food { grid-template-columns: 1fr 84px 92px auto; }
 .form-cardio { grid-template-columns: 1fr 82px auto; }

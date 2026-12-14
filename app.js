@@ -307,6 +307,7 @@ let currentTab = TABS.includes(state.ui.lastTab) ? state.ui.lastTab : 'today';
 let selectedDate = todayISO();
 let selectedMeal = mealForNow();
 let toastTimer = null;
+let searchResults = [];
 
 function readLog(date) {
   const l = state.logs[date];
@@ -1029,6 +1030,158 @@ function fillProfileForm() {
   $('#pf-weeks').value = p.weeks;
 }
 
+/* ---------------- online: search & photo ---------------- */
+function apiFetch(path, options) {
+  return fetch(path, options).then((r) => {
+    if (!r.ok) {
+      return r
+        .json()
+        .catch(() => ({}))
+        .then((j) => {
+          throw new Error(j.message || 'คำขอไม่สำเร็จ (' + r.status + ')');
+        });
+    }
+    return r.json();
+  });
+}
+
+function checkOnline() {
+  return apiFetch('/api/health')
+    .then((j) => Boolean(j && j.ok))
+    .catch(() => false);
+}
+
+function requireOnline() {
+  return checkOnline().then((ok) => {
+    if (!ok) {
+      toast('เปิดผ่าน server ก่อน — รัน node server.js แล้วเข้า http://localhost:3000');
+      throw new Error('offline');
+    }
+    return true;
+  });
+}
+
+async function runSearch() {
+  const q = $('#search-q').value.trim();
+  if (!q) return toast('พิมพ์คำค้นก่อนนะ');
+  await requireOnline();
+  const box = $('#search-results');
+  box.innerHTML = '<div class="search-empty">กำลังค้นหา…</div>';
+  try {
+    const j = await apiFetch('/api/search?q=' + encodeURIComponent(q));
+    searchResults = j.items || [];
+    renderSearchResults();
+  } catch (err) {
+    box.innerHTML = '<div class="search-empty">ค้นหาไม่สำเร็จ — ' + esc(err.message) + '</div>';
+  }
+}
+
+function renderSearchResults() {
+  const box = $('#search-results');
+  if (!searchResults.length) {
+    box.innerHTML = '<div class="search-empty">ไม่พบผลลัพธ์ ลองคำอื่น</div>';
+    return;
+  }
+  box.innerHTML = searchResults
+    .map((r, i) => {
+      const img = '/api/image?url=' + encodeURIComponent(r.image);
+      const meta = [r.weight, r.category].filter(Boolean).join(' · ');
+      return `<article class="rec-card">
+        <div class="rec-thumb"><img src="${esc(img)}" alt="${esc(r.name)}" loading="lazy" /></div>
+        <div class="rec-name">${esc(r.name)}</div>
+        <div class="rec-meta">${esc(meta || 'สินค้า CP')}</div>
+        <div class="rec-foot">
+          <span class="rec-price">เพิ่ม</span>
+          <button class="rec-add" type="button" data-online-add="${i}" aria-label="เพิ่ม ${esc(r.name)}">+</button>
+        </div>
+      </article>`;
+    })
+    .join('');
+}
+
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        let w = img.naturalWidth;
+        let h = img.naturalHeight;
+        const max = 1200;
+        if (w > max || h > max) {
+          const s = Math.min(max / w, max / h);
+          w = Math.round(w * s);
+          h = Math.round(h * s);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        resolve({ dataUrl, mime: 'image/jpeg' });
+      } catch (err) {
+        reject(err);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('อ่านรูปไม่สำเร็จ'));
+    };
+    img.src = url;
+  });
+}
+
+function photoLoading(show) {
+  const box = $('#photo-result');
+  if (show) {
+    box.hidden = false;
+    box.innerHTML = '<div class="photo-loading"><span class="spinner"></span> กำลังวิเคราะห์รูป…</div>';
+  } else {
+    box.hidden = true;
+    box.innerHTML = '';
+  }
+}
+
+async function handlePhoto(file) {
+  await requireOnline();
+  photoLoading(true);
+  try {
+    const { dataUrl, mime } = await compressImage(file);
+    const base64 = dataUrl.split(',')[1];
+    const j = await apiFetch('/api/vision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: base64, mime }),
+    });
+    renderPhotoResult(j);
+  } catch (err) {
+    photoLoading(false);
+    if (err.message !== 'offline') toast('วิเคราะห์ไม่สำเร็จ: ' + err.message);
+  }
+}
+
+function renderPhotoResult(j) {
+  const box = $('#photo-result');
+  box.hidden = false;
+  box.innerHTML = `<div class="photo-card">
+    <div class="photo-head">
+      <strong>ผลวิเคราะห์</strong>
+      <span class="muted xsmall">AI ประมาณการ · อาจคลาดเคลื่อน</span>
+    </div>
+    <div class="photo-inputs">
+      <input id="photo-name" maxlength="60" value="${esc(j.name)}" />
+      <input id="photo-kcal" type="number" inputmode="numeric" min="1" max="5000" value="${j.kcal}" />
+      <input id="photo-protein" type="number" inputmode="numeric" min="0" max="300" value="${j.protein}" />
+    </div>
+    <div class="photo-actions">
+      <button class="btn primary" id="photo-add" type="button">เพิ่มลงมื้อนี้</button>
+      <button class="btn ghost" id="photo-cancel" type="button">ยกเลิก</button>
+    </div>
+  </div>`;
+}
+
 /* ---------------- render all ---------------- */
 function renderAll() {
   renderShell();
@@ -1380,6 +1533,35 @@ function bindEvents() {
       return;
     }
 
+    const onlineAdd = e.target.closest('[data-online-add]');
+    if (onlineAdd) {
+      const item = searchResults[Number(onlineAdd.dataset.onlineAdd)];
+      if (item) {
+        $('#food-name').value = item.name;
+        $('#food-kcal').value = '';
+        $('#food-protein-input').value = '';
+        $('#food-kcal').focus();
+        toast('ใส่แคลอรี่ของ "' + item.name.slice(0, 30) + '" แล้วกดเพิ่ม');
+      }
+      return;
+    }
+
+    if (e.target.closest('#photo-add')) {
+      const name = $('#photo-name').value.trim();
+      const kcal = num($('#photo-kcal').value);
+      const protein = num($('#photo-protein').value);
+      if (!name) return toast('ใส่ชื่ออาหารก่อนนะ');
+      if (!(kcal > 0)) return toast('ใส่แคลอรี่มากกว่า 0');
+      addFood(name, kcal, protein, selectedMeal);
+      photoLoading(false);
+      return;
+    }
+
+    if (e.target.closest('#photo-cancel')) {
+      photoLoading(false);
+      return;
+    }
+
     if (e.target.closest('[data-today]')) {
       setDate(todayISO());
     }
@@ -1480,6 +1662,21 @@ function bindEvents() {
       $('#ob-error').hidden = true;
       if (obStep === 3) updateObPreview();
     });
+  });
+
+  /* online search & photo */
+  $('#search-btn').addEventListener('click', runSearch);
+  $('#search-q').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runSearch();
+    }
+  });
+  $('#photo-btn').addEventListener('click', () => $('#photo-input').click());
+  $('#photo-input').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (file) handlePhoto(file);
   });
 
   /* responsive charts */

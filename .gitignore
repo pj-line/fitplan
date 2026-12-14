@@ -1,6 +1,7 @@
 # ข้อมูลส่วนตัว / ไฟล์ทดสอบในเครื่อง
 fitplan-backup.json
 *.local.json
+config.json
 
 # ระบบ
 node_modules/

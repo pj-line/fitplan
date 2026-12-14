@@ -32,7 +32,7 @@ jobs:
       - name: Prepare site directory
         run: |
           mkdir -p _site
-          cp index.html styles.css app.js .nojekyll _site/
+          cp index.html styles.css app.js fatnever-data.js .nojekyll _site/
           cp -r images _site/images
           cp FitPlan.html _site/
 

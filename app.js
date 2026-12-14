@@ -79,6 +79,82 @@ const RECS = {
   ],
 };
 
+/* ---------------- 3 ชุดเมนูแนวทาง (เช้า/กลางวัน/เย็น/ว่าง) ----------------
+   ใช้รายการจาก RECS ด้านบนเป็นแหล่งข้อมูลเดียว (แคล/โปรตีน/ภาพ ไม่ซ้ำซ้อน)
+   แคลอรี่ต่อมื้อเทียบกับเป้าหมายรายวันของแอป: เช้า 25% · กลางวัน 35% · เย็น 30% · ว่าง 10% */
+const RECS_INDEX = {};
+Object.keys(RECS).forEach((meal) =>
+  RECS[meal].forEach((r) => {
+    RECS_INDEX[r.name] = r;
+  })
+);
+
+const MEAL_SETS = [
+  {
+    id: 'balanced',
+    name: 'สมดุล',
+    note: 'ครบหมู่ กินง่าย ใกล้เป้าหมายรายวัน — เหมาะเริ่มต้น',
+    meals: {
+      breakfast: ['ไข่ต้ม 2 ฟอง', 'นมจืด 225 มล. (โฟร์โมสต์)', 'โยเกิร์ตกรีกธรรมชาติ (เมจิ)'],
+      lunch: ['ข้าวไรซ์เบอร์รี่ อกไก่ย่างสมุนไพร + น้ำจิ้มซีฟู้ด', 'ไส้กรอกอกไก่', 'ขนมจีบไก่'],
+      dinner: ['ปลาผัดขึ้นฉ่าย', 'ข้าวญี่ปุ่นผัดกระเทียม'],
+      snack: ['โยเกิร์ตกรีก 0% (ดัชชี่)', 'แฮมอกไก่'],
+    },
+  },
+  {
+    id: 'protein',
+    name: 'โปรตีนสูง',
+    note: 'เน้นโปรตีนสูง ช่วยอิ่มนานและรักษากล้ามเนื้อระหว่างลดน้ำหนัก',
+    meals: {
+      breakfast: ['ไข่ต้ม 2 ฟอง', 'ไส้กรอกอกไก่', 'นมจืด 225 มล. (โฟร์โมสต์)'],
+      lunch: ['ข้าวหอมมะลิผสมไรซ์เบอร์รี่ยำอกไก่ย่าง', 'ปลาผัดขึ้นฉ่าย'],
+      dinner: ['สุกี้ไก่ขลุกขลิก (อีซี่ช้อยส์)', 'ไข่ต้ม 2 ฟอง'],
+      snack: ['แฮมอกไก่', 'โยเกิร์ตกรีกธรรมชาติ (เมจิ)'],
+    },
+  },
+  {
+    id: 'light',
+    name: 'เบา ประหยัด',
+    note: 'แคลอรี่ต่ำ งบสบาย — เหมาะวันที่อยากเผื่อแคลไว้ หรือเผลอกินหนักมา',
+    meals: {
+      breakfast: ['โยเกิร์ตกรีกธรรมชาติ (เมจิ)', 'กล้วยไข่มะพร้าวอ่อน'],
+      lunch: ['ข้าวผัดปลาสลิด', 'ไส้กรอกอกไก่'],
+      dinner: ['ต้มข่าไก่', 'แกงเขียวหวานลูกชิ้นปลา'],
+      snack: ['ขนมจีบไก่'],
+    },
+  },
+];
+
+function mealSetById(id) {
+  return MEAL_SETS.find((s) => s.id === id) || MEAL_SETS[0];
+}
+function recByName(name) {
+  return RECS_INDEX[name] || { name, kcal: 0, protein: 0 };
+}
+function mealSetItems(set) {
+  const out = {};
+  MEALS.forEach((m) => {
+    out[m.id] = (set.meals[m.id] || []).map(recByName);
+  });
+  return out;
+}
+function mealSetTotals(set) {
+  const items = mealSetItems(set);
+  const byMeal = {};
+  let kcal = 0;
+  let protein = 0;
+  let count = 0;
+  MEALS.forEach((m) => {
+    const mealKcal = sum(items[m.id], 'kcal');
+    const mealProtein = sum(items[m.id], 'protein');
+    byMeal[m.id] = { items: items[m.id], kcal: mealKcal, protein: mealProtein };
+    kcal += mealKcal;
+    protein += mealProtein;
+    count += items[m.id].length;
+  });
+  return { items, byMeal, kcal, protein, count };
+}
+
 const CARDIO_PRESETS = [
   { name: 'เดินเร็ว', met: 4.3 },
   { name: 'วิ่ง 8 กม./ชม.', met: 8.3 },
@@ -190,7 +266,7 @@ function freshState() {
       createdAt: 0,
     },
     logs: {},
-    ui: { onboarded: false, lastTab: 'today', lastDate: '' },
+    ui: { onboarded: false, lastTab: 'today', lastDate: '', mealSet: 'balanced' },
   };
 }
 
@@ -629,6 +705,104 @@ function renderFood() {
         )
         .join('')
     : '<li class="empty">ยังไม่มีรายการในมื้อนี้ — เลือกเมนูแนะนำด้านบนได้เลย</li>';
+
+  renderMealPlan();
+}
+
+/* ---------------- render: meal plan sets ---------------- */
+function deltaPill(diff, budget) {
+  if (!(budget > 0)) return '';
+  if (Math.abs(diff) <= budget * 0.1) return '<span class="delta near">ใกล้เป้า</span>';
+  return diff < 0
+    ? '<span class="delta under">-' + fmt(-diff) + ' kcal</span>'
+    : '<span class="delta over">+' + fmt(diff) + ' kcal</span>';
+}
+
+function renderMealPlan() {
+  const tabs = $('#meal-plan-tabs');
+  const body = $('#meal-plan-body');
+  if (!tabs || !body) return;
+  const plan = getPlan();
+  const target = plan.ok ? plan.target : 0;
+  const set = mealSetById(state.ui.mealSet);
+  const totals = mealSetTotals(set);
+
+  tabs.innerHTML = MEAL_SETS.map((s) => {
+    const t = mealSetTotals(s);
+    const active = s.id === set.id;
+    return `<button class="mp-tab${active ? ' active' : ''}" type="button" role="tab" aria-selected="${active}" data-meal-set="${
+      s.id
+    }"><span>${s.name}</span><small>${fmt(t.kcal)} kcal</small></button>`;
+  }).join('');
+
+  const pill = $('#meal-plan-target');
+  if (pill) {
+    pill.textContent = plan.ok ? 'เป้า ' + fmt(target) + ' kcal/วัน' : 'ยังไม่คำนวณเป้า';
+    pill.className = 'pill ' + (plan.ok ? '' : 'muted');
+  }
+
+  const diff = target ? totals.kcal - target : 0;
+  let totalDelta = '';
+  if (plan.ok) {
+    if (Math.abs(diff) <= target * 0.03) totalDelta = '<span class="delta near">พอดีเป้า</span>';
+    else if (diff < 0) totalDelta = '<span class="delta under">ต่ำกว่าเป้า ' + fmt(-diff) + ' kcal</span>';
+    else totalDelta = '<span class="delta over">เกินเป้า ' + fmt(diff) + ' kcal</span>';
+  }
+
+  const note = $('#meal-plan-note');
+  if (note) {
+    note.textContent = plan.ok
+      ? set.note +
+        ' · เป้าต่อมื้อ เช้า ' +
+        fmt(target * 0.25) +
+        ' / กลางวัน ' +
+        fmt(target * 0.35) +
+        ' / เย็น ' +
+        fmt(target * 0.3) +
+        ' / ว่าง ' +
+        fmt(target * 0.1) +
+        ' kcal'
+      : 'กรอกโปรไฟล์ให้ครบเพื่อคำนวณแคลอรี่ที่กินได้ต่อวัน แล้วชุดนี้จะเทียบเป้าให้อัตโนมัติ';
+  }
+
+  body.innerHTML =
+    '<div class="mp-level"><span class="mp-total">ชุดนี้ <b>' +
+    fmt(totals.kcal) +
+    '</b> kcal · P ' +
+    fmt(totals.protein) +
+    ' ก. · ' +
+    totals.count +
+    ' รายการ</span>' +
+    totalDelta +
+    '</div>' +
+    MEALS.map((m) => {
+      const mm = totals.byMeal[m.id];
+      const budget = plan.ok ? Math.round(target * m.ratio) : 0;
+      return `<section class="mp-meal">
+        <div class="mp-head"><h4>${m.label}</h4><span>${budget ? 'เป้า ' + fmt(budget) + ' kcal' : '—'}</span></div>
+        <ul class="mp-items">${mm.items
+          .map(
+            (r, i) => `<li class="mp-item">
+              <span class="mp-name">${esc(r.name)}</span>
+              <span class="mp-kcal">${fmt(r.kcal)} kcal</span>
+              <button class="mp-add" type="button" data-add-set-item="${i}" data-set="${set.id}" data-meal="${
+              m.id
+            }" aria-label="เพิ่ม ${esc(r.name)}">+</button>
+            </li>`
+          )
+          .join('')}</ul>
+        <div class="mp-foot"><span>รวม ${fmt(mm.kcal)} kcal · P ${fmt(mm.protein)} ก.</span>${deltaPill(
+        mm.kcal - budget,
+        budget
+      )}</div>
+      </section>`;
+    }).join('');
+
+  const addBtn = $('#meal-plan-add');
+  if (addBtn) {
+    addBtn.dataset.addSet = set.id;
+    addBtn.textContent = 'เพิ่มทั้งชุดนี้ (' + totals.count + ' รายการ · ' + fmt(totals.kcal) + ' kcal)';
+  }
 }
 
 /* ================= GPS: เดิน / วิ่ง ================= */
@@ -2509,6 +2683,28 @@ function addFood(name, kcal, protein, meal) {
   toast('เพิ่ม "' + String(name).slice(0, 40) + '" แล้ว');
 }
 
+function addMealSet(setId) {
+  const set = mealSetById(setId);
+  const totals = mealSetTotals(set);
+  if (!totals.count) return toast('ชุดนี้ยังไม่มีรายการ');
+  const log = ensureLog(selectedDate);
+  MEALS.forEach((m) => {
+    totals.byMeal[m.id].items.forEach((r) => {
+      if (!(r.kcal > 0)) return;
+      log.food.unshift({
+        id: uid(),
+        name: String(r.name).slice(0, 60),
+        kcal: clamp(Math.round(r.kcal), 1, 5000),
+        protein: clamp(Math.round(r.protein || 0), 0, 300),
+        meal: m.id,
+      });
+    });
+  });
+  saveState();
+  renderAll();
+  toast('เพิ่มชุด ' + set.name + ' ' + totals.count + ' รายการ · ' + fmt(totals.kcal) + ' kcal');
+}
+
 function addCardio(name, met, minutes) {
   const weight = state.profile.weight;
   if (!(weight > 0)) return toast('กรอกน้ำหนักในโปรไฟล์ก่อนนะ');
@@ -2806,6 +3002,29 @@ function bindEvents() {
       const meal = rec.dataset.meal;
       const item = (RECS[meal] || [])[Number(rec.dataset.addRec)];
       if (item) addFood(item.name, item.kcal, item.protein, meal);
+      return;
+    }
+
+    const setTab = e.target.closest('[data-meal-set]');
+    if (setTab) {
+      state.ui.mealSet = setTab.dataset.mealSet;
+      saveState();
+      renderMealPlan();
+      return;
+    }
+
+    const setItem = e.target.closest('[data-add-set-item]');
+    if (setItem) {
+      const set = mealSetById(setItem.dataset.set);
+      const meal = setItem.dataset.meal;
+      const item = (mealSetItems(set)[meal] || [])[Number(setItem.dataset.addSetItem)];
+      if (item) addFood(item.name, item.kcal, item.protein, meal);
+      return;
+    }
+
+    const setAdd = e.target.closest('[data-add-set]');
+    if (setAdd) {
+      addMealSet(setAdd.dataset.addSet);
       return;
     }
 

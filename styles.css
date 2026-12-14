@@ -329,6 +329,58 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .rec-add:hover { background: var(--green-d); }
 .rec-note { margin-top: 2px; }
 
+/* ---------- meal plan sets ---------- */
+.meal-plan-tabs {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  margin: 10px 0 8px;
+}
+.mp-tab {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 8px 5px; border: 1px solid var(--line); border-radius: 12px;
+  background: #fbfdfb; color: var(--ink-2);
+  font-size: 12.5px; font-weight: 700; cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.mp-tab small { font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.mp-tab.active { background: var(--green-soft); border-color: var(--green-line); color: var(--green-d); }
+.mp-tab.active small { color: var(--green-d); }
+#meal-plan-note { margin: 2px 0 0; }
+#meal-plan-tip { margin: 8px 0 10px; }
+.mp-level {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  flex-wrap: wrap; margin: 10px 0 2px;
+}
+.mp-total { font-size: 12.5px; color: var(--ink-2); }
+.mp-total b { font-size: 15px; color: var(--ink); }
+.mp-meal { border-top: 1px solid var(--line-2); padding: 9px 0 6px; }
+.mp-meal:first-of-type { border-top: 0; }
+.mp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mp-head h4 { margin: 0; font-size: 13px; font-weight: 700; }
+.mp-head span { font-size: 11px; color: var(--muted); }
+.mp-items { list-style: none; margin: 5px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.mp-item { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
+.mp-item .mp-name { flex: 1; min-width: 0; line-height: 1.35; }
+.mp-item .mp-kcal { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.mp-add {
+  width: 24px; height: 24px; flex: 0 0 auto;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: var(--green); color: #fff;
+  font-size: 15px; line-height: 1; cursor: pointer;
+}
+.mp-add:hover { background: var(--green-d); }
+.mp-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 6px; font-size: 11.5px; color: var(--muted);
+}
+.delta {
+  font-size: 10.5px; font-weight: 700; white-space: nowrap;
+  padding: 2px 7px; border-radius: 999px;
+  background: #f1f5f2; color: var(--muted);
+}
+.delta.near { background: var(--green-soft); color: var(--green-d); }
+.delta.under { background: #eef4ff; color: #2b5aa8; }
+.delta.over { background: var(--orange-soft); color: #a4571d; }
+
 /* ---------- online search & photo ---------- */
 .search-row { display: flex; gap: 8px; margin-bottom: 12px; }
 .search-row input { flex: 1; }

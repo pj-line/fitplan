@@ -424,6 +424,40 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 }
 .chip:hover { background: var(--green-soft); border-color: var(--green-line); color: var(--green-d); }
 
+/* ---------- GPS tracker ---------- */
+.gps-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0 8px; }
+.gps-stat {
+  padding: 9px 4px; text-align: center; border-radius: 12px;
+  background: #f7faf8; border: 1px solid var(--line-2);
+}
+.gps-stat span { display: block; font-size: 10.5px; color: var(--muted); }
+.gps-stat strong { display: block; font-size: 17px; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.gps-stat small { font-size: 10px; color: var(--muted-2); }
+.gps-live {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  font-size: 13px; font-weight: 600; color: var(--ink-2);
+  padding: 4px 0 2px;
+}
+
+/* ---------- interval timer ---------- */
+.interval-grid { margin-top: 12px; }
+.timer-display {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 18px 0 12px;
+}
+.timer-display span { font-size: 11.5px; font-weight: 700; letter-spacing: .4px; color: var(--muted); text-transform: uppercase; }
+.timer-display strong {
+  font-size: 54px; line-height: 1; letter-spacing: -2px;
+  font-variant-numeric: tabular-nums; font-weight: 800;
+}
+.timer-display small { font-size: 12px; color: var(--muted); }
+.timer-display.is-work strong { color: var(--green-d); }
+.timer-display.is-rest strong { color: #a4571d; }
+.timer-display.is-rest span { color: #a4571d; }
+.timer-display.is-done strong { color: var(--green-d); }
+.timer-display.is-done span { color: var(--green-d); }
+
+
 /* ---------- plan ---------- */
 .plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
 .kv {

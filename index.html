@@ -232,6 +232,67 @@
         </section>
 
         <section class="card">
+          <div class="card-head">
+            <h3>GPS เดิน / วิ่ง</h3>
+            <span class="pill muted" id="gps-status">ปิดอยู่</span>
+          </div>
+          <div class="gps-grid">
+            <div class="gps-stat"><span>ระยะทาง</span><strong id="gps-dist">0.00</strong><small>กม.</small></div>
+            <div class="gps-stat"><span>เวลา</span><strong id="gps-time">00:00</strong><small>นาที</small></div>
+            <div class="gps-stat"><span>เพซ</span><strong id="gps-pace">—</strong><small>/กม.</small></div>
+            <div class="gps-stat"><span>เผาผลาญ</span><strong id="gps-kcal">0</strong><small>kcal</small></div>
+          </div>
+          <div class="gps-live">
+            <span id="gps-speed">0.0 กม./ชม.</span>
+            <span class="muted xsmall" id="gps-accuracy">รอสัญญาณ GPS…</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="gps-start" type="button">เริ่มบันทึก</button>
+            <button class="btn soft" id="gps-pause" type="button" hidden>หยุดชั่วคราว</button>
+            <button class="btn soft" id="gps-stop" type="button" hidden>จบและบันทึก</button>
+            <button class="btn ghost" id="gps-reset" type="button">ล้าง</button>
+          </div>
+          <p class="hint" id="gps-hint">กดเริ่มแล้วเดินหรือวิ่งได้เลย — ระบบจะคำนวณระยะทาง เพซ และแคลอรี่ให้อัตโนมัติ (ต้องอนุญาตให้เข้าถึงตำแหน่ง)</p>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>จับเวลาแบบเซ็ต</h3>
+            <span class="pill muted" id="timer-phase">พร้อม</span>
+          </div>
+          <div class="chips" id="timer-presets"></div>
+          <div class="form-grid interval-grid">
+            <label class="span-2">กิจกรรม
+              <select id="timer-type"></select>
+            </label>
+            <label>จำนวนเซ็ต
+              <input id="iv-sets" type="number" inputmode="numeric" min="1" max="99" value="8" />
+            </label>
+            <label>พักระหว่างเซ็ต (วินาที)
+              <input id="iv-rest" type="number" inputmode="numeric" min="0" max="600" value="30" />
+            </label>
+            <label>ทำงาน (นาที)
+              <input id="iv-work-min" type="number" inputmode="numeric" min="0" max="60" value="1" />
+            </label>
+            <label>ทำงาน (วินาที)
+              <input id="iv-work-sec" type="number" inputmode="numeric" min="0" max="59" value="0" />
+            </label>
+          </div>
+          <div class="timer-display" id="timer-display">
+            <span id="timer-phase-label">พร้อมเริ่ม</span>
+            <strong id="timer-clock">01:00</strong>
+            <small id="timer-set-label">ทั้งหมด 8 เซ็ต</small>
+          </div>
+          <div class="bar thin"><i id="timer-bar"></i></div>
+          <div class="btn-row">
+            <button class="btn primary" id="timer-start" type="button">เริ่ม</button>
+            <button class="btn soft" id="timer-pause" type="button" hidden>หยุดชั่วคราว</button>
+            <button class="btn ghost" id="timer-stop" type="button" hidden>หยุด</button>
+          </div>
+          <p class="hint" id="timer-hint">—</p>
+        </section>
+
+        <section class="card">
           <div class="card-head"><h3>รายการวันนี้</h3></div>
           <ul class="log-list" id="cardio-list"></ul>
         </section>

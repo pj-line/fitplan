@@ -433,6 +433,40 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 }
 .chip:hover { background: var(--green-soft); border-color: var(--green-line); color: var(--green-d); }
 
+/* ---------- GPS tracker ---------- */
+.gps-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0 8px; }
+.gps-stat {
+  padding: 9px 4px; text-align: center; border-radius: 12px;
+  background: #f7faf8; border: 1px solid var(--line-2);
+}
+.gps-stat span { display: block; font-size: 10.5px; color: var(--muted); }
+.gps-stat strong { display: block; font-size: 17px; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.gps-stat small { font-size: 10px; color: var(--muted-2); }
+.gps-live {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  font-size: 13px; font-weight: 600; color: var(--ink-2);
+  padding: 4px 0 2px;
+}
+
+/* ---------- interval timer ---------- */
+.interval-grid { margin-top: 12px; }
+.timer-display {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 18px 0 12px;
+}
+.timer-display span { font-size: 11.5px; font-weight: 700; letter-spacing: .4px; color: var(--muted); text-transform: uppercase; }
+.timer-display strong {
+  font-size: 54px; line-height: 1; letter-spacing: -2px;
+  font-variant-numeric: tabular-nums; font-weight: 800;
+}
+.timer-display small { font-size: 12px; color: var(--muted); }
+.timer-display.is-work strong { color: var(--green-d); }
+.timer-display.is-rest strong { color: #a4571d; }
+.timer-display.is-rest span { color: #a4571d; }
+.timer-display.is-done strong { color: var(--green-d); }
+.timer-display.is-done span { color: var(--green-d); }
+
+
 /* ---------- plan ---------- */
 .plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
 .kv {
@@ -896,6 +930,67 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
         </section>
 
         <section class="card">
+          <div class="card-head">
+            <h3>GPS เดิน / วิ่ง</h3>
+            <span class="pill muted" id="gps-status">ปิดอยู่</span>
+          </div>
+          <div class="gps-grid">
+            <div class="gps-stat"><span>ระยะทาง</span><strong id="gps-dist">0.00</strong><small>กม.</small></div>
+            <div class="gps-stat"><span>เวลา</span><strong id="gps-time">00:00</strong><small>นาที</small></div>
+            <div class="gps-stat"><span>เพซ</span><strong id="gps-pace">—</strong><small>/กม.</small></div>
+            <div class="gps-stat"><span>เผาผลาญ</span><strong id="gps-kcal">0</strong><small>kcal</small></div>
+          </div>
+          <div class="gps-live">
+            <span id="gps-speed">0.0 กม./ชม.</span>
+            <span class="muted xsmall" id="gps-accuracy">รอสัญญาณ GPS…</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="gps-start" type="button">เริ่มบันทึก</button>
+            <button class="btn soft" id="gps-pause" type="button" hidden>หยุดชั่วคราว</button>
+            <button class="btn soft" id="gps-stop" type="button" hidden>จบและบันทึก</button>
+            <button class="btn ghost" id="gps-reset" type="button">ล้าง</button>
+          </div>
+          <p class="hint" id="gps-hint">กดเริ่มแล้วเดินหรือวิ่งได้เลย — ระบบจะคำนวณระยะทาง เพซ และแคลอรี่ให้อัตโนมัติ (ต้องอนุญาตให้เข้าถึงตำแหน่ง)</p>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>จับเวลาแบบเซ็ต</h3>
+            <span class="pill muted" id="timer-phase">พร้อม</span>
+          </div>
+          <div class="chips" id="timer-presets"></div>
+          <div class="form-grid interval-grid">
+            <label class="span-2">กิจกรรม
+              <select id="timer-type"></select>
+            </label>
+            <label>จำนวนเซ็ต
+              <input id="iv-sets" type="number" inputmode="numeric" min="1" max="99" value="8" />
+            </label>
+            <label>พักระหว่างเซ็ต (วินาที)
+              <input id="iv-rest" type="number" inputmode="numeric" min="0" max="600" value="30" />
+            </label>
+            <label>ทำงาน (นาที)
+              <input id="iv-work-min" type="number" inputmode="numeric" min="0" max="60" value="1" />
+            </label>
+            <label>ทำงาน (วินาที)
+              <input id="iv-work-sec" type="number" inputmode="numeric" min="0" max="59" value="0" />
+            </label>
+          </div>
+          <div class="timer-display" id="timer-display">
+            <span id="timer-phase-label">พร้อมเริ่ม</span>
+            <strong id="timer-clock">01:00</strong>
+            <small id="timer-set-label">ทั้งหมด 8 เซ็ต</small>
+          </div>
+          <div class="bar thin"><i id="timer-bar"></i></div>
+          <div class="btn-row">
+            <button class="btn primary" id="timer-start" type="button">เริ่ม</button>
+            <button class="btn soft" id="timer-pause" type="button" hidden>หยุดชั่วคราว</button>
+            <button class="btn ghost" id="timer-stop" type="button" hidden>หยุด</button>
+          </div>
+          <p class="hint" id="timer-hint">—</p>
+        </section>
+
+        <section class="card">
           <div class="card-head"><h3>รายการวันนี้</h3></div>
           <ul class="log-list" id="cardio-list"></ul>
         </section>
@@ -1335,13 +1430,18 @@ function sanitizeLogs(logs) {
       }));
     const cardio = (Array.isArray(log.cardio) ? log.cardio : [])
       .filter((c) => c && typeof c.name === 'string' && c.name.trim())
-      .map((c) => ({
-        id: String(c.id || uid()),
-        name: String(c.name).slice(0, 60),
-        met: clamp(Number(c.met) || 5, 1, 20),
-        minutes: clamp(Math.round(Number(c.minutes) || 0), 1, 300),
-        kcal: clamp(Math.round(Number(c.kcal) || 0), 1, 3000),
-      }));
+      .map((c) => {
+        const item = {
+          id: String(c.id || uid()),
+          name: String(c.name).slice(0, 60),
+          met: clamp(Number(c.met) || 5, 1, 20),
+          minutes: clamp(Math.round(Number(c.minutes) || 0), 1, 300),
+          kcal: clamp(Math.round(Number(c.kcal) || 0), 1, 3000),
+        };
+        if (typeof c.detail === 'string' && c.detail.trim()) item.detail = c.detail.trim().slice(0, 80);
+        if (Number(c.distance) > 0) item.distance = clamp(Number(c.distance), 0, 300);
+        return item;
+      });
     const entry = { food, cardio };
     const w = Number(log.weight);
     if (w > 0) entry.weight = clamp(w, 20, 400);
@@ -1736,6 +1836,594 @@ function renderFood() {
     : '<li class="empty">ยังไม่มีรายการในมื้อนี้ — เลือกเมนูแนะนำด้านบนได้เลย</li>';
 }
 
+/* ================= GPS: เดิน / วิ่ง ================= */
+const GPS_MAX_ACC = 35; /* เมตร — จุดที่แม่นยำต่ำกว่านี้จะไม่ถูกนำมาคิดระยะ */
+
+const gps = {
+  active: false,
+  paused: false,
+  watchId: null,
+  startedAt: 0,
+  elapsedMs: 0,
+  distance: 0, /* กม. */
+  kcal: 0,
+  last: null,
+  speed: 0, /* กม./ชม. */
+  acc: null,
+  wakeLock: null,
+  uiTimer: null,
+};
+
+function haversine(a, b) {
+  const R = 6371000;
+  const rad = (d) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const la1 = rad(a.lat);
+  const la2 = rad(b.lat);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function metForSpeed(kmh) {
+  if (!(kmh > 0)) return 3.0;
+  if (kmh < 6.5) return clamp(2.0 + 0.45 * kmh, 2.5, 6.2); /* เดิน */
+  return clamp(0.95 * kmh + 0.9, 7.0, 14); /* วิ่ง */
+}
+
+function fmtClock(ms) {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h ? h + ':' + pad2(m) + ':' + pad2(s) : pad2(m) + ':' + pad2(s);
+}
+
+function fmtPace(secPerKm) {
+  if (!Number.isFinite(secPerKm) || secPerKm <= 0) return '—';
+  let m = Math.floor(secPerKm / 60);
+  let s = Math.round(secPerKm % 60);
+  if (s === 60) {
+    m += 1;
+    s = 0;
+  }
+  return m + ':' + pad2(s);
+}
+
+function gpsElapsedMs() {
+  return gps.elapsedMs + (gps.active && !gps.paused ? Date.now() - gps.startedAt : 0);
+}
+
+function gpsSetStatus(text, tone) {
+  const el = $('#gps-status');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'pill ' + (tone || '');
+}
+
+function renderGps() {
+  if (!$('#gps-dist')) return;
+  const ms = gpsElapsedMs();
+  const dist = gps.distance;
+  $('#gps-dist').textContent = dist.toFixed(2);
+  $('#gps-time').textContent = fmtClock(ms);
+  $('#gps-kcal').textContent = fmt(gps.kcal);
+  $('#gps-speed').textContent = (gps.speed > 0 ? gps.speed.toFixed(1) : '0.0') + ' กม./ชม.';
+  const pace = dist > 0.03 ? ms / 1000 / dist : 0;
+  $('#gps-pace').textContent = pace > 0 ? fmtPace(pace) : '—';
+  $('#gps-accuracy').textContent = gps.acc
+    ? 'ความแม่นยำ ±' + Math.round(gps.acc) + ' ม.'
+    : gps.active
+    ? 'รอสัญญาณ GPS…'
+    : 'ยังไม่ได้เปิด GPS';
+  $('#gps-start').hidden = gps.active;
+  $('#gps-pause').hidden = !gps.active;
+  $('#gps-stop').hidden = !gps.active;
+  $('#gps-pause').textContent = gps.paused ? 'ทำต่อ' : 'หยุดชั่วคราว';
+}
+
+function gpsOnPosition(pos) {
+  const c = pos.coords;
+  const t = Date.now();
+  gps.acc = Number.isFinite(c.accuracy) ? c.accuracy : null;
+  let speed = Number.isFinite(c.speed) && c.speed >= 0 ? c.speed * 3.6 : 0;
+  const fix = { lat: c.latitude, lng: c.longitude };
+
+  if (gps.paused) {
+    gps.speed = 0;
+    gps.last = { ...fix, t };
+    renderGps();
+    return;
+  }
+
+  if (gps.last) {
+    const dt = (t - gps.last.t) / 1000;
+    const d = haversine(gps.last, fix);
+    const implied = dt > 0 ? (d / dt) * 3.6 : 0;
+    if (!(speed > 0)) speed = implied;
+    const okAcc = !gps.acc || gps.acc <= GPS_MAX_ACC;
+    if (okAcc && dt >= 0.5 && d >= 1.5 && implied <= 30) {
+      gps.distance += d / 1000;
+      const met = metForSpeed(implied > 0 ? implied : speed);
+      gps.kcal += ((met * 3.5 * state.profile.weight) / 200) * (dt / 60);
+    }
+  }
+
+  gps.speed = speed;
+  gps.last = { ...fix, t };
+  gpsSetStatus(gps.paused ? 'หยุดชั่วคราว' : 'กำลังบันทึก', gps.paused ? 'warn' : '');
+  renderGps();
+}
+
+function gpsOnError(err) {
+  const msg =
+    err && err.code === 1
+      ? 'ยังไม่ได้อนุญาตให้เข้าถึงตำแหน่ง — เปิดสิทธิ์ Location ให้เว็บนี้ก่อน'
+      : err && err.code === 2
+      ? 'หาสัญญาณ GPS ไม่ได้ — ออกไปที่โล่งแล้วลองใหม่'
+      : 'GPS หมดเวลา — ลองอีกครั้ง';
+  gpsSetStatus('GPS ผิดพลาด', 'bad');
+  $('#gps-hint').textContent = msg;
+  toast(msg);
+}
+
+async function gpsRequestWakeLock() {
+  try {
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    gps.wakeLock = await navigator.wakeLock.request('screen');
+    gps.wakeLock.addEventListener('release', () => {
+      gps.wakeLock = null;
+    });
+  } catch (err) {
+    /* เครื่องไม่รองรับ — ไม่เป็นไร */
+  }
+}
+
+function gpsReleaseWakeLock() {
+  try {
+    if (gps.wakeLock) gps.wakeLock.release();
+  } catch (err) {
+    /* ignore */
+  }
+  gps.wakeLock = null;
+}
+
+function gpsStart() {
+  if (!('geolocation' in navigator)) return toast('เบราว์เซอร์นี้ไม่รองรับ GPS');
+  if (!window.isSecureContext) {
+    return toast('GPS ใช้ได้เฉพาะเมื่อเปิดผ่าน https — ลองเปิดจากลิงก์เว็บอีกครั้ง');
+  }
+  if (gps.active) {
+    if (gps.paused) gpsResume();
+    return;
+  }
+
+  gps.active = true;
+  gps.paused = false;
+  gps.distance = 0;
+  gps.kcal = 0;
+  gps.speed = 0;
+  gps.acc = null;
+  gps.last = null;
+  gps.elapsedMs = 0;
+  gps.startedAt = Date.now();
+  $('#gps-hint').textContent = 'กำลังจับสัญญาณ GPS… เปิด Location ให้เว็บนี้ และถือเครื่องให้โล่ง';
+
+  gpsSetStatus('รอสัญญาณ GPS…', 'warn');
+  gps.watchId = navigator.geolocation.watchPosition(gpsOnPosition, gpsOnError, {
+    enableHighAccuracy: true,
+    maximumAge: 0,
+    timeout: 20000,
+  });
+  clearInterval(gps.uiTimer);
+  gps.uiTimer = setInterval(renderGps, 1000);
+  gpsRequestWakeLock();
+  renderGps();
+}
+
+function gpsPause() {
+  if (!gps.active || gps.paused) return;
+  gps.elapsedMs += Date.now() - gps.startedAt;
+  gps.paused = true;
+  gps.speed = 0;
+  gpsSetStatus('หยุดชั่วคราว', 'warn');
+  renderGps();
+}
+
+function gpsResume() {
+  if (!gps.active || !gps.paused) return;
+  gps.paused = false;
+  gps.startedAt = Date.now();
+  gps.last = null;
+  gpsSetStatus('กำลังบันทึก', '');
+  renderGps();
+}
+
+function gpsStop() {
+  if (!gps.active) return;
+  if (!gps.paused) gps.elapsedMs += Date.now() - gps.startedAt;
+  gps.active = false;
+  gps.paused = false;
+  if (gps.watchId !== null) {
+    navigator.geolocation.clearWatch(gps.watchId);
+    gps.watchId = null;
+  }
+  clearInterval(gps.uiTimer);
+  gps.uiTimer = null;
+  gpsReleaseWakeLock();
+
+  const ms = gps.elapsedMs;
+  const km = gps.distance;
+  if (ms < 30000 && km < 0.02) {
+    gpsSetStatus('สั้นเกินไป', 'muted');
+    $('#gps-hint').textContent = 'บันทึกสั้นเกินไป (น้อยกว่า 30 วินาที / 20 เมตร) — ลองอีกครั้ง';
+    renderGps();
+    return;
+  }
+
+  const minutes = clamp(Math.round(ms / 60000) || 1, 1, 300);
+  const secPerKm = km > 0.01 ? ms / 1000 / km : 0;
+  const avgKmh = ms > 0 ? km / (ms / 3600000) : 0;
+  const met = metForSpeed(avgKmh || gps.speed || 4);
+  const kcal = Math.max(1, Math.round(gps.kcal || calcBurn(met, minutes, state.profile.weight)));
+  const name = (avgKmh || gps.speed || 4) < 6.5 ? 'เดิน (GPS)' : 'วิ่ง (GPS)';
+  const bits = [];
+  if (km > 0.01) bits.push(km.toFixed(2) + ' กม.');
+  bits.push(fmtClock(ms));
+  if (secPerKm > 0) bits.push(fmtPace(secPerKm) + '/กม.');
+
+  pushCardio({
+    id: uid(),
+    name,
+    met: Math.round(met * 10) / 10,
+    minutes,
+    kcal,
+    detail: bits.join(' · '),
+    distance: Math.round(km * 1000) / 1000,
+  });
+
+  gpsSetStatus('บันทึกแล้ว ✓', '');
+  $('#gps-hint').textContent = name + ' ' + (km > 0.01 ? km.toFixed(2) + ' กม. · ' : '') + fmtClock(ms) + ' · เผาผลาญ ' + fmt(kcal) + ' kcal';
+  gps.elapsedMs = 0;
+  gps.distance = 0;
+  gps.kcal = 0;
+  gps.speed = 0;
+  gps.acc = null;
+  renderGps();
+}
+
+function gpsReset() {
+  if (gps.watchId !== null) {
+    navigator.geolocation.clearWatch(gps.watchId);
+    gps.watchId = null;
+  }
+  clearInterval(gps.uiTimer);
+  gps.uiTimer = null;
+  gpsReleaseWakeLock();
+  gps.active = false;
+  gps.paused = false;
+  gps.elapsedMs = 0;
+  gps.distance = 0;
+  gps.kcal = 0;
+  gps.speed = 0;
+  gps.acc = null;
+  gps.last = null;
+  gpsSetStatus('ปิดอยู่', 'muted');
+  $('#gps-hint').textContent = 'กดเริ่มแล้วเดินหรือวิ่งได้เลย — ระบบจะคำนวณระยะทาง เพซ และแคลอรี่ให้อัตโนมัติ (ต้องอนุญาตให้เข้าถึงตำแหน่ง)';
+  renderGps();
+}
+
+/* ================= ตัวจับเวลาแบบเซ็ต ================= */
+const TIMER_TYPES = [
+  { name: 'กระโดดเชือก', met: 11.0 },
+  { name: 'HIIT', met: 8.0 },
+  { name: 'แพลงก์', met: 3.8 },
+  { name: 'วิ่งอยู่กับที่', met: 8.0 },
+  { name: 'แอโรบิก / เต้น', met: 7.3 },
+  { name: 'ยกน้ำหนัก', met: 5.0 },
+  { name: 'บอดี้เวท', met: 4.5 },
+];
+
+const TIMER_PRESETS = [
+  { label: 'กระโดดเชือก 8×1:00 / พัก 0:30', type: 0, sets: 8, work: 60, rest: 30 },
+  { label: 'HIIT 8×0:40 / พัก 0:20', type: 1, sets: 8, work: 40, rest: 20 },
+  { label: 'แพลงก์ 5×0:45 / พัก 0:30', type: 2, sets: 5, work: 45, rest: 30 },
+  { label: 'วิ่งสลับเดิน 10×1:00 / พัก 1:00', type: 3, sets: 10, work: 60, rest: 60 },
+  { label: 'แอโรบิก 6×2:00 / พัก 1:00', type: 4, sets: 6, work: 120, rest: 60 },
+];
+
+const timer = {
+  state: 'idle', /* idle | work | rest | done */
+  paused: false,
+  set: 0,
+  sets: 8,
+  workSec: 60,
+  restSec: 30,
+  phaseMs: 0,
+  remainMs: 0,
+  endAt: 0,
+  tick: null,
+  lastBeep: null,
+  activeMs: 0,
+  typeMet: 11,
+  typeName: 'กระโดดเชือก',
+};
+
+let beepCtx = null;
+function beep(freq, dur) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!beepCtx) beepCtx = new Ctx();
+    if (beepCtx.state === 'suspended') beepCtx.resume();
+    const t = beepCtx.currentTime;
+    const osc = beepCtx.createOscillator();
+    const gain = beepCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.22, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain);
+    gain.connect(beepCtx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.03);
+  } catch (err) {
+    /* ไม่มีเสียงก็ไม่เป็นไร */
+  }
+}
+
+function vibrate(pattern) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(pattern);
+  } catch (err) {
+    /* ignore */
+  }
+}
+
+function timerCfg() {
+  const idx = clamp(Math.round(num($('#timer-type').value)), 0, TIMER_TYPES.length - 1);
+  const t = TIMER_TYPES[idx] || TIMER_TYPES[0];
+  return {
+    sets: clamp(Math.round(num($('#iv-sets').value)) || 1, 1, 99),
+    workSec: clamp(Math.round(num($('#iv-work-min').value)) * 60 + Math.round(num($('#iv-work-sec').value)), 0, 3600),
+    restSec: clamp(Math.round(num($('#iv-rest').value)), 0, 600),
+    met: t.met,
+    name: t.name,
+  };
+}
+
+function timerTotalSec(cfg) {
+  return cfg.sets * cfg.workSec + Math.max(0, cfg.sets - 1) * cfg.restSec;
+}
+
+function renderTimer() {
+  if (!$('#timer-clock')) return;
+  const disp = $('#timer-display');
+  const clock = $('#timer-clock');
+  const phaseLabel = $('#timer-phase-label');
+  const setLabel = $('#timer-set-label');
+  const bar = $('#timer-bar');
+  const pill = $('#timer-phase');
+  const cfg = timerCfg();
+
+  let phaseText = 'พร้อม';
+  let tone = 'muted';
+  let progress = 0;
+
+  if (timer.state === 'idle') {
+    clock.textContent = fmtClock(cfg.workSec * 1000);
+    phaseLabel.textContent = 'พร้อมเริ่ม';
+    setLabel.textContent = 'ทั้งหมด ' + cfg.sets + ' เซ็ต · พัก ' + fmtClock(cfg.restSec * 1000);
+    disp.className = 'timer-display';
+    progress = 0;
+  } else if (timer.state === 'done') {
+    clock.textContent = '✓';
+    phaseLabel.textContent = 'ครบทุกเซ็ต';
+    setLabel.textContent = timer.sets + ' เซ็ต · ' + fmtClock(timer.sets * timer.workSec * 1000) + ' ที่ทำจริง';
+    disp.className = 'timer-display is-done';
+    phaseText = 'เสร็จ';
+    tone = '';
+    progress = 100;
+  } else {
+    const remain = timer.paused ? timer.remainMs : Math.max(0, timer.endAt - Date.now());
+    clock.textContent = fmtClock(Math.ceil(remain / 1000) * 1000);
+    progress = timer.phaseMs > 0 ? clamp((1 - remain / timer.phaseMs) * 100, 0, 100) : 0;
+    if (timer.state === 'work') {
+      phaseText = timer.paused ? 'พักชั่วคราว' : 'ทำงาน';
+      tone = timer.paused ? 'warn' : '';
+      phaseLabel.textContent = timer.paused ? 'หยุดชั่วคราว' : 'ทำงาน';
+      setLabel.textContent = 'เซ็ต ' + timer.set + ' / ' + timer.sets + ' · ' + timer.typeName;
+      disp.className = 'timer-display is-work' + (timer.paused ? ' is-rest' : '');
+    } else {
+      phaseText = timer.paused ? 'พักชั่วคราว' : 'พัก';
+      tone = 'warn';
+      phaseLabel.textContent = timer.paused ? 'หยุดชั่วคราว' : 'พักหายใจ';
+      setLabel.textContent = 'ต่อไปเซ็ต ' + Math.min(timer.set + 1, timer.sets) + ' / ' + timer.sets;
+      disp.className = 'timer-display is-rest';
+    }
+  }
+
+  pill.textContent = phaseText;
+  pill.className = 'pill ' + tone;
+  bar.style.width = progress.toFixed(1) + '%';
+
+  $('#timer-start').hidden = timer.state === 'work' || timer.state === 'rest';
+  $('#timer-pause').hidden = !(timer.state === 'work' || timer.state === 'rest');
+  $('#timer-stop').hidden = !(timer.state === 'work' || timer.state === 'rest');
+  $('#timer-pause').textContent = timer.paused ? 'ทำต่อ' : 'หยุดชั่วคราว';
+
+  if (timer.state === 'idle') {
+    const total = timerTotalSec(cfg);
+    const kcal = calcBurn(cfg.met, cfg.sets * cfg.workSec / 60, state.profile.weight);
+    $('#timer-hint').textContent =
+      'ใช้เวลารวม ' + Math.round(total / 60) + ' นาที · เผาผลาญประมาณ ' + fmt(kcal) + ' kcal (นับเฉพาะเวลาที่ทำจริง)';
+  }
+}
+
+function timerTick() {
+  if ((timer.state !== 'work' && timer.state !== 'rest') || timer.paused) return;
+  const left = timer.endAt - Date.now();
+  if (left <= 0) {
+    timer.remainMs = 0;
+    timerAdvance();
+    return;
+  }
+  timer.remainMs = left;
+  const sec = Math.ceil(left / 1000);
+  if (sec <= 3 && sec > 0 && timer.lastBeep !== sec) {
+    timer.lastBeep = sec;
+    beep(sec === 1 ? 1040 : 760, 0.09);
+  }
+  renderTimer();
+}
+
+function timerStart() {
+  if (timer.state === 'work' || timer.state === 'rest') {
+    if (timer.paused) timerTogglePause();
+    return;
+  }
+  const cfg = timerCfg();
+  if (!(cfg.workSec > 0)) return toast('ตั้งเวลาทำงานก่อนนะ');
+  timer.sets = cfg.sets;
+  timer.workSec = cfg.workSec;
+  timer.restSec = cfg.restSec;
+  timer.typeMet = cfg.met;
+  timer.typeName = cfg.name;
+  timer.set = 1;
+  timer.activeMs = 0;
+  timer.paused = false;
+  timer.state = 'work';
+  timer.phaseMs = cfg.workSec * 1000;
+  timer.remainMs = timer.phaseMs;
+  timer.endAt = Date.now() + timer.phaseMs;
+  timer.lastBeep = null;
+
+  clearInterval(timer.tick);
+  timer.tick = setInterval(timerTick, 200);
+  beep(880, 0.14);
+  vibrate(40);
+  renderTimer();
+}
+
+function timerTogglePause() {
+  if (timer.state !== 'work' && timer.state !== 'rest') return;
+  if (timer.paused) {
+    timer.paused = false;
+    timer.endAt = Date.now() + timer.remainMs;
+    timer.lastBeep = null;
+  } else {
+    timer.remainMs = Math.max(0, timer.endAt - Date.now());
+    timer.paused = true;
+  }
+  renderTimer();
+}
+
+function timerAdvance() {
+  if (timer.state === 'work') {
+    timer.activeMs += timer.workSec * 1000;
+    if (timer.set >= timer.sets) {
+      timerFinish();
+      return;
+    }
+    if (timer.restSec > 0) {
+      timer.state = 'rest';
+      timer.phaseMs = timer.restSec * 1000;
+      timer.remainMs = timer.phaseMs;
+      timer.endAt = Date.now() + timer.phaseMs;
+      beep(520, 0.22);
+      vibrate([50, 60, 50]);
+    } else {
+      timer.set += 1;
+      timer.phaseMs = timer.workSec * 1000;
+      timer.remainMs = timer.phaseMs;
+      timer.endAt = Date.now() + timer.phaseMs;
+      beep(880, 0.22);
+      vibrate(40);
+    }
+  } else if (timer.state === 'rest') {
+    timer.set += 1;
+    timer.state = 'work';
+    timer.phaseMs = timer.workSec * 1000;
+    timer.remainMs = timer.phaseMs;
+    timer.endAt = Date.now() + timer.phaseMs;
+    beep(880, 0.22);
+    vibrate(40);
+  }
+  timer.lastBeep = null;
+  renderTimer();
+}
+
+function saveTimerSession(activeMs) {
+  const minutes = clamp(Math.round(activeMs / 60000) || 1, 1, 300);
+  const perSet = timer.workSec * 1000;
+  const setsDone = clamp(perSet > 0 ? Math.round(activeMs / perSet) || 1 : 1, 1, timer.sets);
+  const met = timer.typeMet;
+  const kcal = Math.max(1, calcBurn(met, minutes, state.profile.weight));
+  const detail =
+    setsDone + ' เซ็ต · ทำ ' + fmtClock(timer.workSec * 1000) + ' · พัก ' + fmtClock(timer.restSec * 1000);
+  pushCardio({ id: uid(), name: timer.typeName, met, minutes, kcal, detail });
+  toast('บันทึก ' + timer.typeName + ' ' + setsDone + ' เซ็ต · ' + fmt(kcal) + ' kcal');
+}
+
+function timerFinish() {
+  clearInterval(timer.tick);
+  timer.tick = null;
+  timer.state = 'done';
+  timer.remainMs = 0;
+  timer.activeMs = timer.sets * timer.workSec * 1000;
+  beep(1040, 0.3);
+  setTimeout(() => beep(1320, 0.35), 220);
+  vibrate([140, 70, 140, 70, 220]);
+  saveTimerSession(timer.activeMs);
+  renderTimer();
+}
+
+function timerStop() {
+  if (timer.state !== 'work' && timer.state !== 'rest') return;
+  let active = timer.activeMs;
+  if (timer.state === 'work') active += Math.max(0, timer.phaseMs - timer.remainMs);
+  clearInterval(timer.tick);
+  timer.tick = null;
+  if (active >= 5000) {
+    saveTimerSession(active);
+  } else {
+    toast('ยกเลิกแล้ว');
+  }
+  timer.state = 'idle';
+  timer.paused = false;
+  renderTimer();
+}
+
+function applyTimerPreset(p) {
+  if (!p) return;
+  if (timer.state === 'work' || timer.state === 'rest') timerStop();
+  $('#timer-type').value = String(p.type);
+  $('#iv-sets').value = p.sets;
+  $('#iv-work-min').value = Math.floor(p.work / 60);
+  $('#iv-work-sec').value = p.work % 60;
+  $('#iv-rest').value = p.rest;
+  timer.state = 'idle';
+  renderTimer();
+  toast('ตั้งค่า: ' + p.label);
+}
+
+function initActivityTools() {
+  const sel = $('#timer-type');
+  if (sel) {
+    sel.innerHTML = TIMER_TYPES.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('');
+  }
+  const presets = $('#timer-presets');
+  if (presets) {
+    presets.innerHTML = TIMER_PRESETS.map(
+      (p, i) => `<button class="chip" type="button" data-preset="${i}">${esc(p.label)}</button>`
+    ).join('');
+  }
+  gpsSetStatus('ปิดอยู่', 'muted');
+  renderGps();
+  renderTimer();
+}
+
 /* ---------------- render: cardio ---------------- */
 function updateCardioPreview() {
   const met = num($('#cardio-type').value);
@@ -1766,7 +2454,7 @@ function renderCardio() {
           (c) => `<li class="log-item">
             <div class="log-main">
               <div class="name">${esc(c.name)}</div>
-              <div class="sub">${Math.round(c.minutes)} นาที · MET ${c.met}</div>
+              <div class="sub">${c.detail ? esc(c.detail) : Math.round(c.minutes) + ' นาที · MET ' + c.met}</div>
             </div>
             <span class="log-kcal burn">${fmt(c.kcal)}</span>
             <button class="del-btn" type="button" data-del="cardio" data-id="${esc(
@@ -2499,6 +3187,25 @@ function addCardio(name, met, minutes) {
   toast('เพิ่ม ' + name + ' ' + mins + ' นาที · เผา ' + fmt(kcal) + ' kcal');
 }
 
+/* บันทึกกิจกรรมที่วัดสด (GPS / ตัวจับเวลา) ลงวันนี้เสมอ */
+function pushCardio(entry) {
+  if (!entry || !entry.name) return;
+  selectedDate = todayISO();
+  const log = ensureLog(selectedDate);
+  const item = {
+    id: entry.id || uid(),
+    name: String(entry.name).slice(0, 60),
+    met: clamp(Number(entry.met) || 5, 1, 20),
+    minutes: clamp(Math.round(entry.minutes) || 1, 1, 300),
+    kcal: clamp(Math.round(entry.kcal) || 1, 1, 3000),
+  };
+  if (entry.detail) item.detail = String(entry.detail).slice(0, 80);
+  if (Number(entry.distance) > 0) item.distance = clamp(Number(entry.distance), 0, 300);
+  log.cardio.unshift(item);
+  saveState();
+  renderAll();
+}
+
 function saveTodayWeight() {
   const input = $('#today-weight');
   const v = num(input.value);
@@ -2855,6 +3562,40 @@ function bindEvents() {
     addCardio(chip.dataset.name, Number(chip.dataset.met), Number(chip.dataset.minutes));
   });
 
+  /* GPS tracker */
+  $('#gps-start').addEventListener('click', gpsStart);
+  $('#gps-pause').addEventListener('click', () => (gps.paused ? gpsResume() : gpsPause()));
+  $('#gps-stop').addEventListener('click', gpsStop);
+  $('#gps-reset').addEventListener('click', gpsReset);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && gps.active && !gps.paused) gpsRequestWakeLock();
+  });
+
+  /* interval timer */
+  $('#timer-start').addEventListener('click', timerStart);
+  $('#timer-pause').addEventListener('click', timerTogglePause);
+  $('#timer-stop').addEventListener('click', timerStop);
+  $('#timer-presets').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-preset]');
+    if (!chip) return;
+    applyTimerPreset(TIMER_PRESETS[Number(chip.dataset.preset)]);
+  });
+  ['iv-sets', 'iv-work-min', 'iv-work-sec', 'iv-rest', 'timer-type'].forEach((id) => {
+    const el = $('#' + id);
+    el.addEventListener('input', () => {
+      if (timer.state === 'idle' || timer.state === 'done') {
+        timer.state = 'idle';
+        renderTimer();
+      }
+    });
+    el.addEventListener('change', () => {
+      if (timer.state === 'idle' || timer.state === 'done') {
+        timer.state = 'idle';
+        renderTimer();
+      }
+    });
+  });
+
   /* weight */
   $('#save-weight').addEventListener('click', saveTodayWeight);
   $('#today-weight').addEventListener('keydown', (e) => {
@@ -2960,6 +3701,7 @@ function bindEvents() {
 function boot() {
   fillSelects();
   bindEvents();
+  initActivityTools();
 
   if (!storage) $('#storage-note').hidden = false;
 

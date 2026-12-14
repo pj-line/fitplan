@@ -1120,16 +1120,42 @@ function requireOnline() {
 async function runSearch() {
   const q = $('#search-q').value.trim();
   if (!q) return toast('พิมพ์คำค้นก่อนนะ');
-  await requireOnline();
   const box = $('#search-results');
   box.innerHTML = '<div class="search-empty">กำลังค้นหา…</div>';
+
+  // 1) ฐานข้อมูลท้องถิ่น (ตารางแคลอรี่ 1,449 รายการ) — เร็ว ใช้ได้แม้ออฟไลน์
+  const local = searchFatnever(q);
+
+  // 2) backend (Google Sheet + CP) — ถ้าตั้งค่าไว้
+  let remote = [];
   try {
-    const j = await apiFetch('search', { q: q });
-    searchResults = j.items || [];
-    renderSearchResults();
+    if (await checkOnline()) {
+      const j = await apiFetch('search', { q: q });
+      remote = j.items || [];
+    }
   } catch (err) {
-    box.innerHTML = '<div class="search-empty">ค้นหาไม่สำเร็จ — ' + esc(err.message) + '</div>';
+    /* ไม่มี backend ก็ใช้เฉพาะข้อมูลท้องถิ่น */
   }
+
+  searchResults = local.concat(remote);
+  renderSearchResults();
+  if (!searchResults.length) {
+    box.innerHTML = '<div class="search-empty">ไม่พบผลลัพธ์ ลองคำอื่น</div>';
+  }
+}
+
+function searchFatnever(q) {
+  const list = (typeof window !== 'undefined' && window.FATNEVER_FOODS) || [];
+  q = q.trim().toLowerCase();
+  if (!q || !list.length) return [];
+  const out = [];
+  for (const f of list) {
+    if (f[0].toLowerCase().indexOf(q) !== -1) {
+      out.push({ name: f[0], kcal: f[1], protein: 0, image: '', category: f[2], source: 'fatnever' });
+      if (out.length >= 24) break;
+    }
+  }
+  return out;
 }
 
 function renderSearchResults() {
@@ -1146,7 +1172,7 @@ function renderSearchResults() {
       const kcalText = hasKcal
         ? fmt(r.kcal) + ' kcal' + (r.protein ? ' · P ' + fmt(r.protein) : '')
         : 'แตะ + เพื่อคำนวณแคล';
-      const tag = r.source === 'sheet' ? 'ของฉัน' : 'CP';
+      const tag = r.source === 'sheet' ? 'ของฉัน' : r.source === 'fatnever' ? 'ตารางแคล' : 'CP';
       return `<article class="rec-card">
         <div class="rec-thumb">${
           img
